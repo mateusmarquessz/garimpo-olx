@@ -1,11 +1,10 @@
-import { montarUrl } from './extensao/olx.js';
+import { buscar, montarUrl } from './olx.js';
 import { filtrar } from './filtros.js';
 
 const form = document.querySelector('#busca');
 const status = document.querySelector('#status');
 const lista = document.querySelector('#lista');
 const mais = document.querySelector('#mais');
-const instalar = document.querySelector('#instalar');
 const noOlx = document.querySelector('#noOlx');
 const sugestoes = document.querySelector('#sugestoes');
 const painel = document.querySelector('#filtros');
@@ -23,35 +22,11 @@ const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL
 let anuncios = new Map();
 let consulta = null;
 
-const temExtensao = () => Boolean(document.documentElement.dataset.garimpo);
 const lerFiltros = () => Object.fromEntries(new FormData(form));
 
 function avisar(texto, erro = false) {
   status.textContent = texto;
   status.classList.toggle('erro', erro);
-}
-
-// Manda o pedido para a extensão e espera a resposta com o mesmo número.
-function pedirAnuncios(filtros) {
-  return new Promise((resolver, rejeitar) => {
-    const id = crypto.randomUUID();
-    const encerrar = () => {
-      clearTimeout(prazo);
-      window.removeEventListener('message', receber);
-    };
-    const prazo = setTimeout(() => {
-      encerrar();
-      rejeitar(new Error('DEMOROU'));
-    }, 30000);
-    function receber({ source, data }) {
-      if (source !== window || data?.garimpo !== 'resposta' || data.id !== id) return;
-      encerrar();
-      if (data.resultado) resolver(data.resultado);
-      else rejeitar(new Error(data.erro));
-    }
-    window.addEventListener('message', receber);
-    window.postMessage({ garimpo: 'pedido', id, filtros }, location.origin);
-  });
 }
 
 function el(tag, classe, texto) {
@@ -108,9 +83,8 @@ function mostrar() {
 
 const ERROS = {
   BLOQUEIO: 'O OLX recusou a consulta. Espere alguns minutos antes de tentar de novo.',
-  FORMATO: 'O OLX mudou o formato da página, e a extensão precisa ser ajustada.',
-  RECARREGAR: 'A extensão foi atualizada. Recarregue esta página.',
-  DEMOROU: 'O OLX demorou demais para responder. Tente de novo.',
+  FORMATO: 'O OLX mudou o formato da página, e o arquivo olx.js precisa ser ajustado.',
+  TimeoutError: 'O OLX demorou demais para responder. Tente de novo.',
 };
 
 async function carregar(atual) {
@@ -118,7 +92,7 @@ async function carregar(atual) {
   avisar('Buscando no OLX...');
   try {
     const pagina = atual.pagina + 1;
-    const r = await pedirAnuncios({ ...atual.filtros, pagina });
+    const r = await buscar({ ...atual.filtros, pagina });
     if (atual !== consulta) return; // outra busca começou no meio do caminho
     atual.pagina = pagina;
     const antes = anuncios.size;
@@ -128,7 +102,7 @@ async function carregar(atual) {
   } catch (e) {
     if (atual !== consulta) return;
     if (!anuncios.size) lista.replaceChildren();
-    avisar(ERROS[e.message] ?? `Não consegui buscar no OLX (${e.message}). Tente de novo.`, true);
+    avisar(ERROS[e.message] ?? ERROS[e.name] ?? `Não consegui buscar no OLX (${e.message}). Tente de novo.`, true);
   } finally {
     if (atual === consulta) mais.disabled = false;
   }
@@ -143,11 +117,6 @@ form.addEventListener('submit', (evento) => {
   noOlx.href = montarUrl(filtros);
   noOlx.hidden = false;
   sugestoes.hidden = true;
-  if (!temExtensao()) {
-    instalar.hidden = false;
-    avisar('Sem a extensão, use o link para ver os anúncios no OLX.');
-    return;
-  }
   anuncios = new Map();
   mostrarEspera();
   mais.hidden = true;
@@ -188,4 +157,4 @@ try {
 } catch {
   localStorage.removeItem(CHAVE);
 }
-instalar.hidden = temExtensao();
+form.termo.focus();

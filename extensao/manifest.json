@@ -1,16 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Garimpo de Hardware",
-  "version": "2.0.0",
-  "description": "Traz os anúncios do OLX para a página do Garimpo. Projeto pessoal, sem vínculo com o OLX.",
+  "version": "3.0.0",
+  "description": "Busca hardware usado no OLX, só anúncios que aceitam OLX Pay. Projeto pessoal, sem vínculo com o OLX.",
   "action": { "default_title": "Abrir o Garimpo de Hardware" },
-  "background": { "service_worker": "fundo.js", "type": "module" },
-  "host_permissions": ["https://www.olx.com.br/*"],
-  "content_scripts": [
-    {
-      "matches": ["https://mateusmarquessz.github.io/garimpo-olx/*"],
-      "js": ["ponte.js"],
-      "run_at": "document_start"
-    }
-  ]
+  "background": { "service_worker": "fundo.js" },
+  "host_permissions": ["https://www.olx.com.br/*"]
 }

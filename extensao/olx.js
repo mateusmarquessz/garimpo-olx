@@ -103,7 +103,10 @@ export function lerPagina(html) {
 }
 
 export async function buscar(filtros) {
-  const resposta = await fetch(montarUrl(filtros), { credentials: 'include' });
+  const resposta = await fetch(montarUrl(filtros), {
+    credentials: 'include',
+    signal: AbortSignal.timeout(30000),
+  });
   if (resposta.status === 403 || resposta.status === 429) throw new Error('BLOQUEIO');
   if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
   return lerPagina(await resposta.text());
