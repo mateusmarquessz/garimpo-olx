@@ -18,6 +18,7 @@ const GUARDADOS = ['estado', 'condicao', 'excluir'];
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 let anuncios = new Map();
 let consulta = null;
+let cartoes = new Map(); // guarda os cartões prontos para não recriar as fotos a cada página
 let escolhas = new Map(); // filtros da ficha técnica: grupo -> Set de valores
 const abertos = new Set(['Tipo de anúncio', 'Memória de vídeo', 'Memória RAM', 'Chip de vídeo']);
 const expandidos = new Set();
@@ -205,15 +206,40 @@ function mostrar() {
   const candidatos = filtrar([...anuncios.values()], filtros);
   mostrarFicha(candidatos);
   const visiveis = filtrarFicha(candidatos, escolhas);
-  lista.replaceChildren(...visiveis.map(cartao));
+  lista.replaceChildren(...visiveis.map((ad) => {
+    if (!cartoes.has(ad.id)) cartoes.set(ad.id, cartao(ad));
+    return cartoes.get(ad.id);
+  }));
   mostrarPrecos(visiveis);
   mais.hidden = consulta.fim;
   if (!anuncios.size) avisar('O OLX não encontrou anúncios. Tente um nome mais curto, como "RTX 3060".');
-  else if (!visiveis.length) avisar(`Nenhum dos ${anuncios.size} anúncios carregados passou nos filtros. Remova algum ou carregue mais.`);
-  else avisar(`${visiveis.length} anúncios, de ${anuncios.size} carregados`);
+  else {
+    const escondidos = anuncios.size - visiveis.length;
+    const partes = [`${visiveis.length} na tela`];
+    if (escondidos) partes.push(`${escondidos} escondidos pelos filtros`);
+    partes.push(consulta.fim ? 'todos os do OLX já carregados' : `${anuncios.size} de ${consulta.total} do OLX carregados`);
+    avisar(partes.join(', '));
+  }
+  agendarMais();
 }
 
 // ---------- Busca ----------
+
+const MARGEM = 900; // começa a carregar antes de a pessoa chegar no fim
+const SEGUIDAS = 4; // páginas em sequência sem a pessoa rolar, para não encher o OLX de pedidos
+let espera = null;
+
+// Carrega a próxima página quando o fim da lista está chegando.
+function agendarMais() {
+  clearTimeout(espera);
+  espera = setTimeout(() => {
+    if (!consulta || mais.hidden || mais.disabled || consulta.falhou) return;
+    if (mais.getBoundingClientRect().top > innerHeight + MARGEM) return;
+    if (consulta.seguidas >= SEGUIDAS) return;
+    consulta.seguidas++;
+    carregar(consulta);
+  }, 700);
+}
 
 const ERROS = {
   BLOQUEIO: 'O OLX recusou a consulta. Espere alguns minutos antes de tentar de novo.',
@@ -223,22 +249,30 @@ const ERROS = {
 
 async function carregar(atual) {
   mais.disabled = true;
-  avisar('Buscando no OLX...');
+  mais.textContent = 'Carregando...';
+  if (!atual.pagina) avisar('Buscando no OLX...');
   try {
     const pagina = atual.pagina + 1;
     const r = await buscar({ ...atual.filtros, pagina });
     if (atual !== consulta) return; // outra busca começou no meio do caminho
     atual.pagina = pagina;
+    atual.total = r.total;
+    atual.falhou = false;
+    mais.disabled = false;
     const antes = anuncios.size;
     for (const ad of r.anuncios) anuncios.set(ad.id, ad);
     atual.fim = anuncios.size === antes || pagina * r.porPagina >= r.total;
     mostrar();
   } catch (e) {
     if (atual !== consulta) return;
+    atual.falhou = true; // só tenta de novo se a pessoa clicar
     if (!anuncios.size) lista.replaceChildren();
     avisar(ERROS[e.message] ?? ERROS[e.name] ?? `Não consegui buscar no OLX (${e.message}). Tente de novo.`, true);
   } finally {
-    if (atual === consulta) mais.disabled = false;
+    if (atual === consulta) {
+      mais.disabled = false;
+      mais.textContent = 'Carregar mais anúncios';
+    }
   }
 }
 
@@ -265,15 +299,24 @@ form.addEventListener('submit', (evento) => {
   $('#precos').hidden = true;
   mais.hidden = true;
   anuncios = new Map();
+  cartoes = new Map();
   lista.replaceChildren(...Array.from({ length: 8 }, () => el('li', 'espera')));
-  consulta = { filtros, pagina: 0, fim: false };
+  consulta = { filtros, pagina: 0, total: 0, fim: false, falhou: false, seguidas: 0 };
   mostrar();
   carregar(consulta);
 });
 
 document.addEventListener('input', ({ target }) => { if (consulta && LOCAIS.includes(target.name)) mostrar(); });
 document.addEventListener('change', ({ target }) => { if (consulta && REMOTOS.includes(target.name)) form.requestSubmit(); });
-mais.addEventListener('click', () => carregar(consulta));
+mais.addEventListener('click', () => {
+  consulta.seguidas = 0;
+  carregar(consulta);
+});
+addEventListener('scroll', () => {
+  if (!consulta) return;
+  consulta.seguidas = 0;
+  agendarMais();
+}, { passive: true });
 
 for (const atalho of document.querySelectorAll('#atalhos button')) {
   atalho.addEventListener('click', () => {
