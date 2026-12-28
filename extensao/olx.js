@@ -1,0 +1,110 @@
+// Conversa com o OLX: monta o endereço da busca e transforma a página em uma lista de anúncios.
+
+const PARAMS_ORDEM = {
+  relevancia: {},
+  recentes: { sf: '1' },
+  menor: { sp: '1' },
+  maior: { sp: '2' },
+};
+
+export function montarUrl({ termo, categoria, estado, precoMin, precoMax, beneficio, ordem, pagina }) {
+  const caminho = ['informatica', categoria, estado && `estado-${estado}`].filter(Boolean).join('/');
+  const url = new URL(`https://www.olx.com.br/${caminho}`);
+  const params = {
+    q: termo,
+    opst: beneficio || '1', // 1 = "Pague online", o filtro de OLX Pay do próprio OLX
+    ps: precoMin,
+    pe: precoMax,
+    ...PARAMS_ORDEM[ordem],
+    o: pagina > 1 ? pagina : '',
+  };
+  for (const [nome, valor] of Object.entries(params)) {
+    if (valor) url.searchParams.set(nome, valor);
+  }
+  return url.href;
+}
+
+// A página do OLX traz os dados em vários <script>self.__next_f.push([1,"..."])</script>.
+function juntarDados(html) {
+  let texto = '';
+  for (const [, trecho] of html.matchAll(/self\.__next_f\.push\((\[[\s\S]*?\])\)<\/script>/g)) {
+    try {
+      const parte = JSON.parse(trecho)[1];
+      if (typeof parte === 'string') texto += parte;
+    } catch {
+      // trecho que não é JSON puro: não contém anúncios
+    }
+  }
+  return texto;
+}
+
+// Lê a lista que começa em `inicio`, respeitando colchetes que aparecem dentro de textos.
+function lerLista(texto, inicio) {
+  let nivel = 0;
+  let dentroDeTexto = false;
+  for (let i = inicio; i < texto.length; i++) {
+    const c = texto[i];
+    if (dentroDeTexto) {
+      if (c === '\\') i++;
+      else if (c === '"') dentroDeTexto = false;
+    } else if (c === '"') dentroDeTexto = true;
+    else if (c === '[' || c === '{') nivel++;
+    else if ((c === ']' || c === '}') && --nivel === 0) return JSON.parse(texto.slice(inicio, i + 1));
+  }
+  throw new Error('lista de anúncios incompleta');
+}
+
+export function paraNumero(preco) {
+  const digitos = String(preco ?? '').replace(/,\d{2}$/, '').replace(/\D/g, '');
+  return digitos ? Number(digitos) : null;
+}
+
+function linkSeguro(link, dominio) {
+  try {
+    const url = new URL(link);
+    const doOlx = url.hostname === dominio || url.hostname.endsWith(`.${dominio}`);
+    return url.protocol === 'https:' && doOlx ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function simplificar(ad) {
+  const condicao = ad.properties?.find((p) => /condition/i.test(p.name) || p.label === 'Condição')?.value;
+  const local = ad.locationDetails;
+  return {
+    id: String(ad.listId),
+    titulo: ad.subject ?? '',
+    preco: paraNumero(ad.priceValue ?? ad.price),
+    precoAntigo: paraNumero(ad.oldPrice),
+    condicao: condicao ?? '',
+    categoria: ad.categoryName ?? '',
+    local: local?.municipality ? `${local.municipality} - ${local.uf}` : (ad.location ?? ''),
+    data: ad.date ? ad.date * 1000 : null,
+    foto: linkSeguro(ad.images?.[0]?.originalWebp ?? ad.images?.[0]?.original, 'olx.com.br'),
+    url: linkSeguro(ad.url, 'olx.com.br'),
+    olxPay: ad.olxPay?.enabled === true,
+    entrega: ad.olxDelivery?.enabled === true,
+    selos: (ad.olxPay?.transactionalBadges ?? []).map((s) => s.text).filter(Boolean),
+  };
+}
+
+export function lerPagina(html) {
+  const dados = juntarDados(html);
+  const marca = /"ads":\[(?=\{|\])/.exec(dados);
+  if (!marca) throw new Error('FORMATO');
+  const brutos = lerLista(dados, marca.index + '"ads":'.length);
+  return {
+    // o OLX mistura propagandas na lista; elas não têm listId
+    anuncios: brutos.filter((ad) => ad.listId && ad.subject).map(simplificar).filter((ad) => ad.url),
+    total: Number(/"totalOfAds":(\d+)/.exec(dados)?.[1] ?? 0),
+    porPagina: Number(/"pageSize":(\d+)/.exec(dados)?.[1] ?? 50),
+  };
+}
+
+export async function buscar(filtros, sinal) {
+  const resposta = await fetch(montarUrl(filtros), { credentials: 'include', signal: sinal });
+  if (resposta.status === 403 || resposta.status === 429) throw new Error('BLOQUEIO');
+  if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+  return lerPagina(await resposta.text());
+}

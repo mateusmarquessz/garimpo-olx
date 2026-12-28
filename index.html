@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Monte uma busca de hardware no OLX só com anúncios que aceitam OLX Pay.">
+<title>Garimpo de Hardware</title>
+<link rel="stylesheet" href="extensao/estilo.css">
+<link rel="stylesheet" href="site.css">
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<header>
+  <h1>Garimpo de Hardware</h1>
+  <p>Escolha a peça e abra o OLX já filtrado por anúncios com OLX Pay.</p>
+</header>
+<main>
+  <form id="busca">
+    <div class="principal">
+      <label class="termo">O que você procura?
+        <input name="termo" type="search" placeholder="Ex.: RTX 3060 12GB" required>
+      </label>
+      <button type="submit">Buscar no OLX</button>
+    </div>
+    <div class="filtros">
+      <label>Categoria
+        <select name="categoria">
+          <option value="">Toda a informática</option>
+          <option value="placas-de-video">Placas de vídeo</option>
+          <option value="processadores">Processadores</option>
+          <option value="memoria-ram">Memória RAM</option>
+          <option value="armazenamento">Armazenamento</option>
+          <option value="pecas-de-hardware">Peças de hardware</option>
+          <option value="computadores-e-desktops">Computadores</option>
+          <option value="notebooks">Notebooks</option>
+          <option value="monitores">Monitores</option>
+          <option value="perifericos-e-acessorios-de-computador">Periféricos</option>
+          <option value="conectividade-e-dispositivos-de-rede">Rede</option>
+        </select>
+      </label>
+      <label>Estado <select name="estado"><option value="">Brasil todo</option></select></label>
+      <label>Preço mínimo <input name="precoMin" type="number" min="0" placeholder="R$"></label>
+      <label>Preço máximo <input name="precoMax" type="number" min="0" placeholder="R$"></label>
+      <label>OLX Pay
+        <select name="beneficio">
+          <option value="1">Pague online</option>
+          <option value="2">Com entrega</option>
+          <option value="3">Frete grátis</option>
+          <option value="4">Até 10x sem juros</option>
+        </select>
+      </label>
+      <label>Ordenar por
+        <select name="ordem">
+          <option value="menor">Menor preço</option>
+          <option value="maior">Maior preço</option>
+          <option value="recentes">Mais recentes</option>
+          <option value="relevancia">Relevância</option>
+        </select>
+      </label>
+    </div>
+  </form>
+  <p class="aviso">O OLX não separa novo de usado neste filtro. Confira a condição em cada anúncio.</p>
+  <section id="recentes" hidden>
+    <h2>Últimas buscas</h2>
+    <ul></ul>
+    <button type="button" id="limpar">Limpar</button>
+  </section>
+</main>
+<footer>Projeto pessoal, sem vínculo com o OLX. As últimas buscas ficam só no seu navegador. Pague sempre dentro do OLX.</footer>
+</body>
+</html>
