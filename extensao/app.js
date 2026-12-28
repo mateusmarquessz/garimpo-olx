@@ -11,11 +11,11 @@ const mais = $('#mais');
 const painel = $('#filtros');
 const CHAVE = 'garimpo-preferencias';
 // Mudar estes campos só refiltra o que já foi carregado, sem nova consulta ao OLX.
-const LOCAIS = ['semDefeito', 'condicao', 'excluir', 'vendedor', 'periodo', 'baixou'];
+const LOCAIS = ['modo', 'semDefeito', 'condicao', 'excluir', 'vendedor', 'periodo', 'baixou'];
 // Mudar estes refaz a busca no OLX.
 const REMOTOS = ['siteOlx', 'siteEnjoei', 'categoria', 'estado', 'precoMin', 'precoMax', 'beneficio', 'avaliado', 'ordem'];
 // Só o que costuma valer para qualquer peça fica guardado entre uma visita e outra.
-const GUARDADOS = ['estado', 'condicao', 'excluir'];
+const GUARDADOS = ['modo', 'estado', 'condicao', 'excluir'];
 
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 let anuncios = new Map();
@@ -23,7 +23,7 @@ let consulta = null;
 let naTela = [];
 let cartoes = new Map(); // guarda os cartões prontos para não recriar as fotos a cada página
 let escolhas = new Map(); // filtros da ficha técnica: grupo -> Set de valores
-const abertos = new Set(['Tipo de anúncio', 'Memória de vídeo', 'Memória RAM', 'Chip de vídeo']);
+const abertos = new Set(['Tipo de anúncio']);
 const expandidos = new Set();
 const POR_GRUPO = 6;
 
@@ -51,9 +51,9 @@ function avisar(texto, erro = false) {
 
 const CHAVE_LIDAS = 'garimpo-descricoes';
 const GUARDAR = 400; // descrições lembradas, para não pedir a mesma de novo
-const POR_VEZ = 30;
-const PAUSA = 1300; // respiro entre um anúncio e outro
-let lendo = false;
+const POR_VEZ = 50;
+const PAUSA = 1300; // respiro entre um anúncio e outro do mesmo site
+let leitura = null; // a leitura em andamento, se houver
 let lidas = new Map();
 try {
   lidas = new Map(JSON.parse(localStorage.getItem(CHAVE_LIDAS)) ?? []);
@@ -74,14 +74,15 @@ function guardarDescricao(ad, texto) {
   avaliar(ad);
 }
 
-const ROTULOS = { defeito: 'Sinal de defeito', atencao: 'Atenção', bom: 'Bom sinal', nada: 'Nada suspeito no texto' };
+const ROTULOS = { defeito: 'Sinal de defeito', atencao: 'Atenção', bom: 'Descrição boa', nada: 'Nada suspeito' };
 
 function preencherSinal(ad, botao) {
   const { nivel, achados } = ad.laudo;
   const mostrar = nivel === 'defeito' || nivel === 'atencao' || ad.descricao !== null;
   botao.className = `sinal ${mostrar ? nivel : 'pendente'}`;
   botao.replaceChildren(el('strong', '', mostrar ? ROTULOS[nivel] : 'Ler descrição'));
-  if (mostrar && achados[nivel]) botao.append(el('span', '', achados[nivel][0].trecho));
+  // o trecho só aparece quando é um aviso; o resto fica na janela da descrição
+  if (nivel === 'defeito' || nivel === 'atencao') botao.append(el('span', '', achados[nivel][0].trecho));
 }
 
 function atualizarSinal(ad) {
@@ -155,46 +156,56 @@ function destacar(texto) {
 }
 
 function mostrarLeitura(visiveis) {
-  if (lendo) return;
+  if (leitura) return;
   const faltam = visiveis.filter((ad) => ad.descricao === null).length;
   $('#leitura').hidden = !visiveis.length;
   $('#ler').hidden = !faltam;
-  $('#ler').textContent = faltam > POR_VEZ ? `Procurar defeitos em ${POR_VEZ} descrições` : `Procurar defeitos nas descrições (${faltam})`;
+  $('#ler').textContent = faltam > POR_VEZ ? `Ler ${POR_VEZ} descrições` : `Ler ${faltam} ${faltam === 1 ? 'descrição' : 'descrições'}`;
 }
 
-async function lerVarias() {
-  if (lendo) {
-    lendo = false; // o mesmo botão para a leitura
-    return;
-  }
-  const daBusca = consulta;
-  const fila = naTela.filter((ad) => ad.descricao === null).slice(0, POR_VEZ);
-  lendo = true;
-  $('#ler').textContent = 'Parar';
-  let feitas = 0;
-  let falhas = 0;
-  let final = '';
-  for (const ad of fila) {
-    if (!lendo || consulta !== daBusca) break;
-    $('#andamento').textContent = `Lendo ${feitas + falhas + 1} de ${fila.length}...`;
+function pararLeitura() {
+  if (leitura) leitura.parar = true;
+}
+
+// Lê os anúncios de um site, um por vez, sempre pegando o próximo que ainda está na tela.
+async function lerSite(esta, loja) {
+  let seguidas = 0;
+  while (!esta.parar && esta.tentados.size < POR_VEZ) {
+    const ad = naTela.find((a) => a.loja === loja && a.descricao === null && !esta.tentados.has(a.id));
+    if (!ad) return;
+    esta.tentados.add(ad.id);
+    $('#andamento').textContent = `Lendo ${esta.tentados.size} de ${esta.total}...`;
     try {
       await lerUm(ad);
-      feitas++;
+      esta.lidos.push(ad);
+      seguidas = 0;
+      if (consulta === esta.consulta && ad.laudo.nivel === 'defeito' && campos.semDefeito.checked) mostrar();
     } catch (e) {
-      falhas++;
-      if (e.message === 'BLOQUEIO' || (falhas >= 3 && !feitas)) {
-        final = explicar(e);
-        break;
+      esta.falhas++;
+      if (e.message === 'BLOQUEIO' || ++seguidas >= 3) { // para só este site; o outro continua
+        esta.avisos.push(`${loja}: ${explicar(e)}`);
+        return;
       }
     }
     await new Promise((r) => setTimeout(r, PAUSA));
   }
-  lendo = false;
-  const ruins = fila.filter((ad) => ad.descricao !== null && ad.laudo.nivel === 'defeito').length;
-  $('#andamento').textContent = consulta !== daBusca ? '' : [
-    final,
-    feitas ? `${feitas} lidas, ${ruins} com sinal de defeito.` : '',
-    falhas && !final ? `${falhas} não deram para ler.` : '',
+}
+
+async function lerVarias() {
+  const faltam = naTela.filter((ad) => ad.descricao === null);
+  if (!faltam.length) return;
+  const esta = { consulta, parar: false, total: Math.min(POR_VEZ, faltam.length), tentados: new Set(), lidos: [], falhas: 0, avisos: [] };
+  leitura = esta;
+  $('#ler').hidden = false;
+  $('#ler').textContent = 'Parar';
+  await Promise.all([...new Set(faltam.map((ad) => ad.loja))].map((loja) => lerSite(esta, loja)));
+  if (leitura !== esta) return; // outra busca já tomou o lugar desta
+  leitura = null;
+  const ruins = esta.lidos.filter((ad) => ad.laudo.nivel === 'defeito').length;
+  $('#andamento').textContent = [
+    esta.lidos.length ? `${esta.lidos.length} lidas, ${ruins} com sinal de defeito.` : '',
+    esta.falhas ? `${esta.falhas} não deram para ler.` : '',
+    ...esta.avisos,
   ].filter(Boolean).join(' ');
   mostrar();
 }
@@ -208,14 +219,14 @@ const OUTROS = {
 };
 
 function apontarOutros(termo) {
-  for (const link of document.querySelectorAll('#outros a')) link.href = OUTROS[link.dataset.site](termo);
+  for (const link of document.querySelectorAll('#outros [data-site]')) link.href = OUTROS[link.dataset.site](termo);
 }
 
 // ---------- Cartão ----------
 
 function galeria(ad) {
   const moldura = el('div', 'moldura');
-  moldura.append(el('span', 'loja', ad.loja), el('span', 'condicao', ad.condicao.replace('Usado - ', 'Usado, ') || 'Condição não informada'));
+  moldura.append(el('span', 'loja', ad.loja));
   if (!ad.fotos.length) {
     moldura.classList.add('sem-foto');
     return moldura;
@@ -251,14 +262,8 @@ function cartao(ad) {
   const titulo = el('h3');
   titulo.append(link);
   const texto = el('div', 'texto');
-  const data = ad.data ? new Date(ad.data).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }) : '';
-  texto.append(
-    preco,
-    titulo,
-    el('p', 'local', ad.local),
-    el('p', 'rodape', data),
-  );
-  texto.lastChild.prepend(el('span', 'pay', ad.loja === 'OLX' ? (ad.entrega ? 'OLX Pay com entrega' : 'OLX Pay') : (ad.entrega ? 'Enjoei com entrega' : 'Enjoei, só em mãos')));
+  const detalhes = [ad.condicao.replace('Usado - ', '') || 'Condição não informada', ad.entrega ? ad.local : ad.local || 'só em mãos'];
+  texto.append(preco, titulo, el('p', 'local', detalhes.filter(Boolean).join(', ')));
   const sinal = Object.assign(el('button', 'sinal'), { type: 'button' });
   sinal.addEventListener('click', () => abrirDescricao(ad));
   preencherSinal(ad, sinal);
@@ -355,19 +360,18 @@ function mostrarAtivos(f) {
 
 function limparTudo() {
   const { termo, categoria } = consulta.filtros;
+  const modo = campos.modo.value;
   form.reset();
+  campos.modo.value = modo;
   escolhas = new Map();
   campos.termo.value = termo;
   if (!termo) campos.categoria.value = categoria; // sem termo, a categoria é a própria busca
   form.requestSubmit();
 }
 
-function mostrarPrecos(visiveis) {
+function precoDoMeio(visiveis) {
   const valores = visiveis.map((ad) => ad.preco).filter((p) => p !== null).sort((a, b) => a - b);
-  $('#precos').hidden = valores.length < 4;
-  if (valores.length < 4) return;
-  const [menor, meio, maior] = [valores[0], valores[valores.length >> 1], valores.at(-1)];
-  $('#precos').textContent = `Preços de ${reais.format(menor)} a ${reais.format(maior)}. O valor do meio é ${reais.format(meio)}.`;
+  return valores.length < 4 ? '' : `, preço do meio ${reais.format(valores[valores.length >> 1])}`;
 }
 
 function mostrar() {
@@ -386,9 +390,8 @@ function mostrar() {
     if (!cartoes.has(ad.id)) cartoes.set(ad.id, cartao(ad));
     return cartoes.get(ad.id);
   }));
-  mostrarPrecos(visiveis);
   mais.hidden = consulta.fontes.every((fonte) => fonte.fim);
-  contar(visiveis.length);
+  contar(visiveis);
   agendarMais();
 }
 
@@ -397,10 +400,7 @@ function contar(visiveis) {
   const falhas = fontes.filter((fonte) => fonte.erro).map((fonte) => fonte.erro);
   const partes = [];
   if (anuncios.size) {
-    const escondidos = anuncios.size - visiveis;
-    partes.push([`${visiveis} na tela`, escondidos && `${escondidos} escondidos pelos filtros`].filter(Boolean).join(', ') + '.');
-    const vindas = fontes.filter((fonte) => !fonte.erro || fonte.lidos);
-    partes.push(`Lidos: ${vindas.map((fonte) => `${Math.min(fonte.lidos, fonte.total)} de ${fonte.total} no ${fonte.nome}`).join(', ')}.`);
+    partes.push(`${visiveis.length} ${visiveis.length === 1 ? 'anúncio' : 'anúncios'}${precoDoMeio(visiveis)}.`);
   } else if (!falhas.length) partes.push('Nenhum anúncio encontrado. Tente um nome mais curto, como "RTX 3060".');
   if (foraEnjoei) partes.push(`O Enjoei ficou de fora: ${foraEnjoei}.`);
   avisar([...partes, ...falhas].join(' '), falhas.length > 0);
@@ -477,10 +477,12 @@ async function carregar(atual) {
       anuncios.set(ad.id, ad);
     }
   }
+  const primeira = !atual.pronta;
   atual.pronta = true;
   mais.disabled = false;
   mais.textContent = 'Carregar mais anúncios';
   mostrar();
+  if (primeira && campos.modo.value === 'com') lerVarias();
 }
 
 function guardar(filtros) {
@@ -504,10 +506,12 @@ form.addEventListener('submit', (evento) => {
   $('#titulo').textContent = filtros.termo || nomeDaOpcao('categoria');
   $('#noOlx').href = montarUrl(filtros);
   apontarOutros($('#titulo').textContent);
-  $('#precos').hidden = true;
   $('#leitura').hidden = true;
   $('#andamento').textContent = '';
   mais.hidden = true;
+  pararLeitura();
+  leitura = null;
+  naTela = [];
   anuncios = new Map();
   cartoes = new Map();
   lista.replaceChildren(...Array.from({ length: 8 }, () => el('li', 'espera')));
@@ -518,6 +522,12 @@ form.addEventListener('submit', (evento) => {
 
 document.addEventListener('input', ({ target }) => { if (consulta && LOCAIS.includes(target.name)) mostrar(); });
 document.addEventListener('change', ({ target }) => { if (consulta && REMOTOS.includes(target.name)) form.requestSubmit(); });
+// Trocar o modo com a lista aberta já começa ou para a leitura, sem refazer a busca.
+document.addEventListener('change', ({ target }) => {
+  if (target.name !== 'modo' || !consulta?.pronta) return;
+  if (target.value === 'sem') pararLeitura();
+  else if (!leitura) lerVarias();
+});
 mais.addEventListener('click', () => {
   for (const fonte of consulta.fontes) fonte.erro = '';
   consulta.seguidas = 0;
@@ -529,7 +539,7 @@ addEventListener('scroll', () => {
   agendarMais();
 }, { passive: true });
 
-$('#ler').addEventListener('click', lerVarias);
+$('#ler').addEventListener('click', () => (leitura ? pararLeitura() : lerVarias()));
 $('#descricao button').addEventListener('click', () => $('#descricao').close());
 $('#descricao').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 

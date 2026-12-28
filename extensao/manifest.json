@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Garimpo de Hardware",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "description": "Busca hardware usado no OLX, com OLX Pay, e no Enjoei. Projeto pessoal, sem vínculo com os sites.",
   "action": { "default_title": "Abrir o Garimpo de Hardware" },
   "background": { "service_worker": "fundo.js" },

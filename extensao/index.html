@@ -19,6 +19,11 @@
     <input name="termo" type="search" aria-label="Peça" placeholder="Ex.: RTX 3060 12GB" autocomplete="off">
     <button type="submit">Buscar</button>
   </form>
+  <fieldset id="modo">
+    <legend>Descrição dos anúncios</legend>
+    <label><input form="busca" type="radio" name="modo" value="sem" checked> Sem descrição</label>
+    <label><input form="busca" type="radio" name="modo" value="com"> Com descrição</label>
+  </fieldset>
   <p class="apoio">Usados do OLX, só de quem aceita OLX Pay, e do Enjoei.</p>
 </header>
 
@@ -44,11 +49,6 @@
     <details id="filtros" open>
       <summary>Filtros <span id="quantos"></span></summary>
       <div class="campos">
-        <fieldset>
-          <legend>Site</legend>
-          <label class="opcao"><input form="busca" type="checkbox" name="siteOlx" value="sim" checked> OLX</label>
-          <label class="opcao"><input form="busca" type="checkbox" name="siteEnjoei" value="sim" checked> Enjoei</label>
-        </fieldset>
         <label>Categoria
           <select form="busca" name="categoria">
             <option value="">Toda a informática</option>
@@ -64,9 +64,6 @@
             <option value="conectividade-e-dispositivos-de-rede">Rede</option>
           </select>
         </label>
-        <label>Estado
-          <select form="busca" name="estado"><option value="">Brasil todo</option></select>
-        </label>
         <fieldset>
           <legend>Preço</legend>
           <div class="faixa">
@@ -74,9 +71,19 @@
             <input form="busca" name="precoMax" type="number" min="0" inputmode="numeric" aria-label="Preço máximo" placeholder="Máximo">
           </div>
         </fieldset>
+        <label>Estado
+          <select form="busca" name="estado"><option value="">Brasil todo</option></select>
+        </label>
         <fieldset>
-          <legend>Defeito</legend>
-          <label class="opcao"><input form="busca" type="checkbox" name="semDefeito" value="sim"> Esconder com sinal de defeito</label>
+          <label class="opcao"><input form="busca" type="checkbox" name="semDefeito" value="sim"> Esconder com defeito</label>
+        </fieldset>
+        <details id="maisFiltros" class="grupo">
+          <summary>Mais filtros</summary>
+          <div class="campos">
+        <fieldset>
+          <legend>Site</legend>
+          <label class="opcao"><input form="busca" type="checkbox" name="siteOlx" value="sim" checked> OLX</label>
+          <label class="opcao"><input form="busca" type="checkbox" name="siteEnjoei" value="sim" checked> Enjoei</label>
         </fieldset>
         <label>Condição
           <select form="busca" name="condicao">
@@ -119,6 +126,8 @@
         <label>Esconder títulos com
           <input form="busca" name="excluir" placeholder="pc, notebook, caixa" autocomplete="off">
         </label>
+          </div>
+        </details>
       </div>
     </details>
   </aside>
@@ -138,16 +147,14 @@
       </label>
     </div>
     <div id="ativos" aria-label="Filtros ativos"></div>
-    <p id="precos" hidden></p>
     <div id="leitura" hidden>
       <button id="ler" type="button"></button>
       <p id="andamento" role="status"></p>
     </div>
-    <p id="outros">Mesma busca em <a target="_blank" rel="noopener" data-site="mercadolivre">Mercado Livre</a> <a target="_blank" rel="noopener" data-site="facebook">Facebook Marketplace</a></p>
     <ul id="lista"></ul>
     <div class="fim">
       <button id="mais" type="button" hidden>Carregar mais anúncios</button>
-      <a id="noOlx" target="_blank" rel="noopener">Ver esta busca no OLX</a>
+      <p id="outros">Ver também em <a id="noOlx" target="_blank" rel="noopener">OLX</a> <a target="_blank" rel="noopener" data-site="mercadolivre">Mercado Livre</a> <a target="_blank" rel="noopener" data-site="facebook">Facebook</a></p>
     </div>
   </main>
 </div>
