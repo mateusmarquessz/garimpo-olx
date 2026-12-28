@@ -13,6 +13,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 2.5V6m5-3.5V6m-5 12v3.5m5-3.5v3.5M2.5 9.5H6m-3.5 5H6m12-5h3.5m-3.5 5h3.5"/></svg>
     Garimpo
   </a>
+  <button id="verSalvos" type="button">Salvos</button>
   <h1>Que peça você está procurando?</h1>
   <form id="busca" role="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -45,6 +46,7 @@
       <label data-vai="ordem" class="ordem">Ordenar por
         <select form="busca" name="ordem">
           <option value="relevancia">Relevância</option>
+          <option value="oferta">Melhor oferta</option>
           <option value="menor">Menor preço</option>
           <option value="maior">Maior preço</option>
           <option value="recentes">Mais recentes</option>
@@ -61,7 +63,7 @@
 </header>
 
 <div id="permissao" role="alert" hidden>
-  <p>A extensão foi atualizada e precisa recarregar para ler as descrições e buscar no Enjoei.</p>
+  <p>A extensão foi atualizada e precisa recarregar para funcionar por completo.</p>
   <button type="button">Recarregar agora</button>
 </div>
 
@@ -135,6 +137,7 @@
         <fieldset>
           <legend>Oferta</legend>
           <label class="opcao"><input form="busca" type="checkbox" name="baixou" value="sim"> Baixou de preço</label>
+          <label class="opcao"><input form="busca" type="checkbox" name="semVistos" value="sim"> Esconder já vistos</label>
         </fieldset>
         <label>Esconder títulos com
           <input form="busca" name="excluir" placeholder="pc, notebook, caixa" autocomplete="off">
@@ -153,9 +156,12 @@
       <i data-lugar="ordem"></i>
     </div>
     <div id="ativos" aria-label="Filtros ativos"></div>
+    <div class="linha">
+    <button id="avisar" type="button" hidden>Avisar quando aparecer novo</button>
     <div id="leitura" hidden>
       <button id="ler" type="button"></button>
       <p id="andamento" role="status"></p>
+    </div>
     </div>
     <div id="preparo">
       <h3>Lendo as descrições</h3>
@@ -163,19 +169,34 @@
       <p id="passo" role="status"></p>
       <button type="button">Ver a lista agora</button>
     </div>
-    <ul id="lista"></ul>
+    <ul id="lista" class="grade"></ul>
     <div class="fim">
       <button id="mais" type="button" hidden>Carregar mais anúncios</button>
       <p id="outros">Ver também em <a id="noOlx" target="_blank" rel="noopener">OLX</a> <a target="_blank" rel="noopener" data-site="mercadolivre">Mercado Livre</a> <a target="_blank" rel="noopener" data-site="facebook">Facebook</a></p>
     </div>
   </main>
 </div>
+<section id="salvos">
+  <button id="voltar" type="button">Voltar</button>
+  <div id="blocoAlertas">
+    <h2>Avisos</h2>
+    <p class="vazio">Faça uma busca e clique em "Avisar quando aparecer novo".</p>
+    <ul id="listaAlertas"></ul>
+    <div class="linha"><button id="conferirAlertas" type="button">Conferir agora</button><p id="resultadoAlertas" role="status"></p></div>
+  </div>
+  <h2>Favoritos</h2>
+  <p class="vazio">Clique no coração de um anúncio para guardar aqui.</p>
+  <div class="linha"><button id="conferirFavoritos" type="button">Conferir preços</button><p id="resultadoFavoritos" role="status"></p></div>
+  <ul id="listaFavoritos" class="grade"></ul>
+</section>
 <dialog id="descricao" aria-labelledby="descTitulo">
   <h2 id="descTitulo"></h2>
   <p id="descTexto"></p>
+  <p id="descPerguntas" hidden></p>
   <div class="acoes">
     <a target="_blank" rel="noopener">Abrir anúncio</a>
-    <button type="button">Fechar</button>
+    <button id="copiar" type="button">Copiar perguntas</button>
+    <button id="fechar" type="button">Fechar</button>
   </div>
 </dialog>
 <footer>Projeto pessoal, sem vínculo com o OLX ou o Enjoei. Pague sempre dentro do site do anúncio.</footer>

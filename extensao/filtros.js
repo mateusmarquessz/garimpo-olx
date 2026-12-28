@@ -1,3 +1,5 @@
+import { combina } from './pecas.js';
+
 const semAcento = (t) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const DIA = 24 * 60 * 60 * 1000;
 
@@ -10,6 +12,7 @@ const ORDENS = {
   menor: (a, b) => (a.preco ?? Infinity) - (b.preco ?? Infinity) || 0,
   maior: (a, b) => (b.preco ?? -1) - (a.preco ?? -1),
   recentes: (a, b) => (b.data ?? 0) - (a.data ?? 0),
+  oferta: (a, b) => (a.comparacao?.desvio ?? 9) - (b.comparacao?.desvio ?? 9),
 };
 
 const CONDICOES = {
@@ -33,12 +36,14 @@ export function filtrar(anuncios, f) {
   const lista = anuncios.filter((ad) => {
     const titulo = semAcento(ad.titulo);
     return (ad.loja !== 'OLX' || ad.olxPay)
+      && combina(f.termo, ad.titulo, ad.descricao)
       && (CONDICOES[f.condicao] ?? CONDICOES.usado)(semAcento(ad.condicao))
       && (BENEFICIOS[f.beneficio]?.(ad) ?? true)
       && (!f.precoMin || (ad.preco ?? 0) >= Number(f.precoMin))
       && (!f.precoMax || (ad.preco !== null && ad.preco <= Number(f.precoMax)))
       && (!f.vendedor || ad.profissional === (f.vendedor === 'loja'))
       && (!f.semDefeito || ad.laudo?.nivel !== 'defeito')
+      && (!f.semVistos || !ad.visto)
       && (!f.baixou || ad.precoAntigo > ad.preco)
       && (!desde || ad.data >= desde)
       && !excluir.some((p) => contemPalavra(titulo, p));

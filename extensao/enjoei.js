@@ -2,8 +2,8 @@
 
 const BUSCA = 'https://enjusearch.enjoei.com.br/graphql';
 const POR_PAGINA = 30;
-const CONSULTA = `query searchProducts($term: String!, $first: Int, $after: String, $used: Boolean, $price_min: Float, $price_max: Float, $sort: SortSearchInput) {
-  search(products: { term: $term, sort: $sort, filters: { used: $used, price_min: $price_min, price_max: $price_max } }) {
+const CONSULTA = `query searchProducts($term: String!, $first: Int, $after: String, $used: Boolean, $price_min: Float, $price_max: Float, $sort: SortSearchInput, $last_published_at: String) {
+  search(products: { term: $term, sort: $sort, filters: { used: $used, price_min: $price_min, price_max: $price_max, last_published_at: $last_published_at } }) {
     products(first: $first, after: $after) {
       total
       edges { cursor node { id used path photo { image_public_id } title { name } price { original current } shipping { free type } } }
@@ -34,7 +34,7 @@ const TIPOS = [
   ['notebooks', 'Notebooks', /\b(notebook|laptop|macbook|ultrabook)\b/],
   ['computadores-e-desktops', 'Computadores e Desktops', /\b(pc|computador|desktop|setup|workstation|cpu gamer)\b/],
   ['pecas-de-hardware', 'Peças de Hardware', /\b(placa[- ]mae|fonte|cooler|water ?cooler|gabinete)\b/],
-  ['placas-de-video', 'Placas de Vídeo', /\b(placa de video|gpu|geforce|radeon|rtx|gtx|rx ?\d{3,4})\b/],
+  ['placas-de-video', 'Placas de Vídeo', /\b(placa de video|gpu|geforce|radeon|rtx|gtx)\b|\b(rtx|gtx|rx) ?\d{3,4}/],
   ['processadores', 'Processadores', /\b(processador|ryzen|xeon|core i\d|i[3579][- ]\d{4,5}\w*)\b/],
   ['memoria-ram', 'Memória RAM', /\b(memoria ram|ddr[2345]l?)\b/],
   ['armazenamento', 'Armazenamento', /\b(ssd|nvme|hd|hdd)\b/],
@@ -102,10 +102,18 @@ async function pedir(url, opcoes) {
   return resposta.json();
 }
 
+// O Enjoei aceita qualquer uma das palavras: com "ram" solto, a lista de menor preço vem cheia de DDR2 e DDR3.
+export function termoParaEnjoei(termo) {
+  if (!/\bddr ?\d/i.test(termo)) return termo;
+  const limpo = termo.replace(/\bram\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return /mem[oó]ria|placa|pc|computador|notebook/i.test(limpo) ? limpo : `memoria ${limpo}`;
+}
+
 export async function buscarNoEnjoei(f, cursor) {
-  const variables = { term: f.termo || TERMOS[f.categoria], first: POR_PAGINA };
+  const variables = { term: termoParaEnjoei(f.termo ?? '') || TERMOS[f.categoria], first: POR_PAGINA };
   if (cursor) variables.after = cursor;
   if (ORDENS[f.ordem]) variables.sort = ORDENS[f.ordem];
+  if (f.desde) variables.last_published_at = f.desde; // só o que foi publicado depois disso
   if (f.precoMin) variables.price_min = Number(f.precoMin);
   if (f.precoMax) variables.price_max = Number(f.precoMax);
   // "novo" e "todos" são escolhas da tela, que não refazem a busca: por isso vêm os dois tipos
@@ -122,4 +130,11 @@ export async function descricaoDoEnjoei(ad) {
   const texto = String(description ?? '').replace(/<br\s*\/?>/gi, '\n').trim();
   if (!texto) throw new Error('SEM_DESCRICAO');
   return texto;
+}
+
+// Diz se um anúncio salvo ainda existe e quanto custa agora.
+export async function conferirNoEnjoei(ad) {
+  const { fallback_pricing: atual } = await pedir(`https://pages.enjoei.com.br/products/${ad.codigo}/v2.json`);
+  if (atual?.state && atual.state !== 'published') throw new Error('SAIU');
+  return atual?.price?.sale ?? atual?.price?.listed ?? null;
 }

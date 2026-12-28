@@ -1,6 +1,11 @@
+import { criarAlerta, LIMITE, listarAlertas, removerAlerta } from './alertas.js';
 import { analisar } from './laudo.js';
-import { buscarNoEnjoei, descricaoDoEnjoei, foraDoEnjoei } from './enjoei.js';
-import { buscar, buscarDescricao, montarUrl } from './olx.js';
+import { buscarNoEnjoei, conferirNoEnjoei, descricaoDoEnjoei, foraDoEnjoei } from './enjoei.js';
+import { alternarFavorito, anotarMaiorCodigo, atualizarFavoritos, ehNovo, favoritos, gravar, lerGuardado, marcaAnterior, marcarVisto, salvarFavoritos, vistos } from './memoria.js';
+import { buscar, buscarDescricao, conferirNoOlx, montarUrl } from './olx.js';
+import { modeloDe } from './pecas.js';
+import { montarPerguntas } from './perguntas.js';
+import { anotarPrecos, compararPreco } from './precos.js';
 import { contarFicha, filtrar, filtrarFicha } from './filtros.js';
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -11,7 +16,7 @@ const mais = $('#mais');
 const painel = $('#filtros');
 const CHAVE = 'garimpo-preferencias';
 // Mudar estes campos só refiltra o que já foi carregado, sem nova consulta ao OLX.
-const LOCAIS = ['modo', 'semDefeito', 'condicao', 'excluir', 'vendedor', 'periodo', 'baixou'];
+const LOCAIS = ['semVistos', 'modo', 'semDefeito', 'condicao', 'excluir', 'vendedor', 'periodo', 'baixou'];
 // Mudar estes refaz a busca no OLX.
 const REMOTOS = ['siteOlx', 'siteEnjoei', 'categoria', 'estado', 'precoMin', 'precoMax', 'beneficio', 'avaliado', 'ordem'];
 // Só o que costuma valer para qualquer peça fica guardado entre uma visita e outra.
@@ -21,6 +26,7 @@ const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL
 let anuncios = new Map();
 let consulta = null;
 let naTela = [];
+let salvosNaTela = new Map();
 let cartoes = new Map(); // guarda os cartões prontos para não recriar as fotos a cada página
 let escolhas = new Map(); // filtros da ficha técnica: grupo -> Set de valores
 const abertos = new Set(['Tipo de anúncio']);
@@ -31,7 +37,7 @@ for (const uf of 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO
   campos.estado.add(new Option(uf, uf.toLowerCase()));
 }
 
-const lerFiltros = () => ({ avaliado: '', baixou: '', semDefeito: '', siteOlx: '', siteEnjoei: '', ...Object.fromEntries(new FormData(form)) });
+const lerFiltros = () => ({ avaliado: '', baixou: '', semDefeito: '', semVistos: '', siteOlx: '', siteEnjoei: '', ...Object.fromEntries(new FormData(form)) });
 const palavras = (texto) => texto.split(',').map((p) => p.trim()).filter(Boolean);
 const nomeDaOpcao = (campo) => campos[campo].selectedOptions[0].text;
 
@@ -86,8 +92,7 @@ function preencherSinal(ad, botao) {
 }
 
 function atualizarSinal(ad) {
-  const botao = cartoes.get(ad.id)?.querySelector('.sinal');
-  if (botao) preencherSinal(ad, botao);
+  for (const cartao of cartoesDe(ad.id)) preencherSinal(ad, cartao.querySelector('.sinal'));
 }
 
 async function lerUm(ad) {
@@ -107,7 +112,7 @@ const explicar = (e) => ERROS_LEITURA[e.message] ?? ERROS_LEITURA[e.name] ?? `N�
 // ---------- Permissão ----------
 
 // Quando os arquivos mudam mas a extensão não foi recarregada, o Chrome ainda usa as permissões antigas.
-const PRECISA = { origins: ['https://*.olx.com.br/*', 'https://*.enjoei.com.br/*'] };
+const PRECISA = { permissions: ['alarms', 'notifications', 'storage'], origins: ['https://*.olx.com.br/*', 'https://*.enjoei.com.br/*'] };
 const naExtensao = globalThis.chrome?.permissions;
 
 async function conferirPermissao() {
@@ -115,10 +120,11 @@ async function conferirPermissao() {
 }
 
 $('#permissao button').addEventListener('click', async () => {
-  const jaPrevistas = PRECISA.origins.every((o) => chrome.runtime.getManifest().host_permissions?.includes(o));
+  const { host_permissions: sites = [], permissions = [] } = chrome.runtime.getManifest();
+  const jaPrevistas = PRECISA.origins.every((o) => sites.includes(o)) && PRECISA.permissions.every((p) => permissions.includes(p));
   if (!jaPrevistas) chrome.runtime.reload();
   else {
-    await naExtensao.request(PRECISA);
+    await naExtensao.request({ origins: PRECISA.origins });
     conferirPermissao();
   }
 });
@@ -130,6 +136,9 @@ async function abrirDescricao(ad) {
   $('#descTexto').textContent = 'Lendo a descrição...';
   janela.querySelector('a').href = ad.url;
   janela.dataset.id = ad.id;
+  $('#descPerguntas').hidden = true;
+  $('#copiar').textContent = 'Copiar perguntas';
+  $('#copiar').onclick = () => copiarPerguntas(ad);
   janela.showModal();
   let texto;
   try {
@@ -139,6 +148,18 @@ async function abrirDescricao(ad) {
     texto = [explicar(e)];
   }
   if (janela.dataset.id === ad.id) $('#descTexto').replaceChildren(...texto);
+}
+
+async function copiarPerguntas(ad) {
+  const texto = montarPerguntas(ad);
+  $('#descPerguntas').textContent = texto;
+  $('#descPerguntas').hidden = false;
+  try {
+    await navigator.clipboard.writeText(texto);
+    $('#copiar').textContent = 'Copiado';
+  } catch {
+    $('#copiar').textContent = 'Selecione e copie';
+  }
 }
 
 // Marca na descrição as palavras que geraram o aviso.
@@ -252,7 +273,10 @@ function apontarOutros(termo) {
 
 function galeria(ad) {
   const moldura = el('div', 'moldura');
-  moldura.append(el('span', 'loja', ad.loja));
+  const selos = el('div', 'selos');
+  selos.append(el('span', '', ad.loja));
+  if (ad.novo) selos.append(el('span', 'novo', 'Novo'));
+  moldura.append(selos, coracao(ad));
   if (!ad.fotos.length) {
     moldura.classList.add('sem-foto');
     return moldura;
@@ -280,11 +304,50 @@ function galeria(ad) {
   return moldura;
 }
 
+const cartoesDe = (id) => [cartoes.get(id), salvosNaTela.get(id)].filter(Boolean);
+
+function pintarCoracao(botao, ad) {
+  const salvo = favoritos.has(ad.id);
+  botao.setAttribute('aria-pressed', String(salvo));
+  botao.setAttribute('aria-label', `${salvo ? 'Tirar dos' : 'Guardar nos'} favoritos: ${ad.titulo}`);
+}
+
+function coracao(ad) {
+  const botao = Object.assign(el('button', 'coracao'), { type: 'button' });
+  botao.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.7c0 5.4-7.5 10-7.5 10z"/></svg>';
+  pintarCoracao(botao, ad);
+  botao.addEventListener('click', () => {
+    alternarFavorito(ad);
+    for (const item of cartoesDe(ad.id)) pintarCoracao(item.querySelector('.coracao'), ad);
+    contarSalvos();
+  });
+  return botao;
+}
+
+// "30% abaixo" ao lado do preço, só quando a diferença importa.
+function pintarOferta(item, ad) {
+  const selo = item.querySelector('.oferta');
+  const c = ad.comparacao;
+  const quanto = c ? Math.round(Math.abs(c.desvio) * 100) : 0;
+  const tipo = !c || (c.desvio > -0.12 && c.desvio < 0.2) ? '' : c.desvio > 0 ? 'caro' : c.desvio <= -0.45 ? 'suspeito' : 'bom';
+  selo.className = `oferta ${tipo}`;
+  selo.textContent = { '': '', caro: `${quanto}% acima`, bom: `${quanto}% abaixo`, suspeito: `${quanto}% abaixo, desconfie` }[tipo];
+  selo.title = tipo ? `O preço do meio de ${c.quantos} anúncios de ${c.modelo} é ${reais.format(c.meio)}` : '';
+}
+
 function cartao(ad) {
   const item = el('li', 'cartao');
+  item.classList.toggle('visto', vistos.has(ad.id));
   const preco = el('p', 'preco', ad.preco === null ? 'Sem preço' : reais.format(ad.preco));
-  if (ad.precoAntigo > ad.preco) preco.append(' ', el('s', '', reais.format(ad.precoAntigo)));
+  preco.append(el('span', 'oferta'));
+  if (ad.precoAntigo > ad.preco) preco.firstChild.after(' ', el('s', '', reais.format(ad.precoAntigo)));
   const link = Object.assign(el('a', '', ad.titulo), { href: ad.url, target: '_blank', rel: 'noopener', title: ad.titulo });
+  const abriu = () => {
+    marcarVisto(ad.id);
+    for (const c of cartoesDe(ad.id)) c.classList.add('visto');
+  };
+  link.addEventListener('click', abriu);
+  link.addEventListener('auxclick', (e) => { if (e.button === 1) abriu(); });
   const titulo = el('h3');
   titulo.append(link);
   const texto = el('div', 'texto');
@@ -294,6 +357,7 @@ function cartao(ad) {
   sinal.addEventListener('click', () => abrirDescricao(ad));
   preencherSinal(ad, sinal);
   item.append(galeria(ad), texto, sinal);
+  pintarOferta(item, ad);
   return item;
 }
 
@@ -368,6 +432,7 @@ function mostrarAtivos(f) {
   if (f.vendedor) etiqueta(nomeDaOpcao('vendedor'), local('vendedor', ''));
   if (f.periodo) etiqueta(nomeDaOpcao('periodo'), local('periodo', ''));
   if (f.semDefeito) etiqueta('Sem sinal de defeito', () => { desmarcar('semDefeito'); mostrar(); });
+  if (f.semVistos) etiqueta('Sem os já vistos', () => { desmarcar('semVistos'); mostrar(); });
   if (f.baixou) etiqueta('Baixou de preço', () => { desmarcar('baixou'); mostrar(); });
   for (const palavra of palavras(f.excluir)) {
     etiqueta(`Sem "${palavra}"`, () => {
@@ -407,6 +472,10 @@ function mostrar() {
   guardar(filtros);
   mostrarAtivos(filtros);
   if (!consulta.pronta) return; // ainda esperando a primeira resposta
+  for (const ad of anuncios.values()) {
+    ad.comparacao = compararPreco(ad);
+    ad.visto = vistos.has(ad.id);
+  }
   const candidatos = filtrar([...anuncios.values()], filtros);
   mostrarFicha(candidatos);
   const visiveis = filtrarFicha(candidatos, escolhas);
@@ -414,10 +483,12 @@ function mostrar() {
   mostrarLeitura(visiveis);
   lista.replaceChildren(...visiveis.map((ad) => {
     if (!cartoes.has(ad.id)) cartoes.set(ad.id, cartao(ad));
+    pintarOferta(cartoes.get(ad.id), ad);
     return cartoes.get(ad.id);
   }));
   mais.hidden = consulta.fontes.every((fonte) => fonte.fim);
   contar(visiveis);
+  $('#avisar').hidden = !globalThis.chrome?.storage;
   agendarMais();
 }
 
@@ -456,7 +527,7 @@ let espera = null;
 function agendarMais() {
   clearTimeout(espera);
   espera = setTimeout(() => {
-    if (!consulta || mais.hidden || mais.disabled || 'preparando' in document.body.dataset) return;
+    if (!consulta || mais.hidden || mais.disabled || 'preparando' in document.body.dataset || 'salvos' in document.body.dataset) return;
     if (!consulta.fontes.some((fonte) => !fonte.fim && !fonte.erro)) return; // com erro, só se a pessoa clicar
     if (mais.getBoundingClientRect().top > innerHeight + MARGEM) return;
     if (consulta.seguidas >= SEGUIDAS) return;
@@ -489,6 +560,27 @@ async function lerFonte(atual, fonte) {
   }
 }
 
+// Quem busca por menor preço ou com limite só vê uma ponta dos preços. Aí uma busca comum,
+// no máximo uma vez por dia para cada peça, dá a referência do que é normal.
+const pontaDosPrecos = (f) => Boolean(f.precoMin || f.precoMax || ['menor', 'maior'].includes(f.ordem));
+
+async function buscarReferencia(atual) {
+  const f = atual.filtros;
+  const modelo = modeloDe(f.termo);
+  if (!modelo || !pontaDosPrecos(f)) return;
+  const feitas = new Map(lerGuardado('garimpo-referencias', []));
+  if (Date.now() - (feitas.get(modelo) ?? 0) < 24 * 60 * 60 * 1000) return;
+  const comum = { ...f, precoMin: '', precoMax: '', ordem: 'relevancia' };
+  const respostas = await Promise.allSettled(atual.fontes.filter((fonte) => !fonte.erro)
+    .map(({ nome }) => FONTES[nome](comum, { pagina: 0 })));
+  const achados = respostas.flatMap((r) => r.value?.anuncios ?? []);
+  if (!achados.length) return;
+  for (const ad of achados) avaliar(ad);
+  anotarPrecos(achados);
+  gravar('garimpo-referencias', [...feitas.set(modelo, Date.now())].slice(-80));
+  if (atual === consulta) mostrar();
+}
+
 // Pede uma página a cada site ao mesmo tempo e intercala os anúncios. Se um falhar, o outro aparece.
 async function carregar(atual) {
   mais.disabled = true;
@@ -500,15 +592,22 @@ async function carregar(atual) {
   for (let i = 0; i < Math.max(0, ...listas.map((l) => l.length)); i++) {
     for (const ad of listas.map((l) => l[i]).filter(Boolean)) {
       avaliar(ad);
+      ad.novo = ehNovo(ad, atual.base);
       anuncios.set(ad.id, ad);
     }
   }
+  const chegaram = listas.flat();
+  if (!pontaDosPrecos(atual.filtros)) anotarPrecos(chegaram);
+  atualizarFavoritos(chegaram);
+  anotarMaiorCodigo(atual.filtros, chegaram);
   const primeira = !atual.pronta;
   atual.pronta = true;
   mais.disabled = false;
   mais.textContent = 'Carregar mais anúncios';
   mostrar();
   if (!primeira) return;
+  await buscarReferencia(atual);
+  if (atual !== consulta) return;
   if (campos.modo.value === 'com') await lerVarias();
   if (atual === consulta) revelar();
 }
@@ -540,6 +639,7 @@ form.addEventListener('submit', (evento) => {
   }
   abrirResultado();
   delete document.body.dataset.preparando;
+  delete document.body.dataset.salvos;
   if (filtros.modo === 'com') preparar();
   $('#titulo').textContent = filtros.termo || nomeDaOpcao('categoria');
   $('#noOlx').href = montarUrl(filtros);
@@ -553,7 +653,10 @@ form.addEventListener('submit', (evento) => {
   anuncios = new Map();
   cartoes = new Map();
   lista.replaceChildren(...Array.from({ length: 8 }, () => el('li', 'espera')));
-  consulta = { filtros, pronta: false, seguidas: 0, ...escolherFontes(filtros) };
+  consulta = { filtros, pronta: false, seguidas: 0, base: marcaAnterior(filtros), ...escolherFontes(filtros) };
+  $('#avisar').hidden = true;
+  $('#avisar').disabled = false;
+  $('#avisar').textContent = 'Avisar quando aparecer novo';
   mostrar();
   carregar(consulta);
 });
@@ -579,7 +682,7 @@ addEventListener('scroll', () => {
 
 $('#ler').addEventListener('click', () => (leitura ? pararLeitura() : lerVarias()));
 $('#preparo button').addEventListener('click', revelar);
-$('#descricao button').addEventListener('click', () => $('#descricao').close());
+$('#fechar').addEventListener('click', () => $('#descricao').close());
 $('#descricao').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 for (const atalho of document.querySelectorAll('#atalhos button')) {
@@ -602,3 +705,147 @@ try {
   localStorage.removeItem(CHAVE);
 }
 campos.termo.focus();
+
+// ---------- Salvos: favoritos e avisos ----------
+
+let conferindo = false;
+
+function contarSalvos() {
+  $('#verSalvos').textContent = favoritos.size ? `Salvos (${favoritos.size})` : 'Salvos';
+}
+
+function situacao({ ad, precoSalvo, saiu }) {
+  if (saiu) return ['saiu', 'Saiu do ar'];
+  if (ad.preco === null || precoSalvo === null || ad.preco === precoSalvo) return ['', 'Mesmo preço de quando salvou'];
+  const diferenca = reais.format(Math.abs(ad.preco - precoSalvo));
+  return ad.preco < precoSalvo ? ['baixou', `Baixou ${diferenca}`] : ['', `Subiu ${diferenca}`];
+}
+
+function mostrarFavoritos() {
+  salvosNaTela = new Map();
+  $('#listaFavoritos').replaceChildren(...[...favoritos.values()].reverse().map((salvo) => {
+    const ad = { ...salvo.ad };
+    avaliar(ad);
+    ad.comparacao = compararPreco(ad);
+    const item = cartao(ad);
+    const [classe, texto] = situacao(salvo);
+    item.querySelector('.texto').append(el('p', `situacao ${classe}`, texto));
+    salvosNaTela.set(ad.id, item);
+    return item;
+  }));
+  $('#conferirFavoritos').parentElement.hidden = !favoritos.size;
+}
+
+async function mostrarAlertas() {
+  const temChrome = Boolean(globalThis.chrome?.storage);
+  $('#blocoAlertas').hidden = !temChrome;
+  if (!temChrome) return;
+  const alertas = await listarAlertas();
+  $('#listaAlertas').replaceChildren(...alertas.map((alerta) => {
+    const item = el('li');
+    const quando = alerta.conferido
+      ? `Conferido ${new Date(alerta.conferido).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+      : 'Ainda não conferido';
+    const texto = el('div');
+    texto.append(el('strong', '', alerta.nome), el('p', '', [quando + '.', alerta.erro].filter(Boolean).join(' ')));
+    const abrir = Object.assign(el('button', '', 'Ver busca'), { type: 'button' });
+    abrir.addEventListener('click', () => abrirAlerta(alerta));
+    const tirar = Object.assign(el('button', '', 'Remover'), { type: 'button' });
+    tirar.setAttribute('aria-label', `Remover aviso: ${alerta.nome}`);
+    tirar.addEventListener('click', async () => { await removerAlerta(alerta.id); mostrarAlertas(); });
+    item.append(texto, abrir, tirar);
+    return item;
+  }));
+  $('#conferirAlertas').parentElement.hidden = !alertas.length;
+}
+
+function abrirAlerta({ filtros, escolhas: guardadas }) {
+  for (const [nome, valor] of Object.entries(filtros)) {
+    const campo = campos[nome];
+    if (!campo) continue;
+    if (campo.type === 'checkbox') campo.checked = Boolean(valor);
+    else campo.value = valor;
+  }
+  campos.ordem.value = 'recentes';
+  form.requestSubmit();
+  escolhas = new Map(guardadas.map(([grupo, valores]) => [grupo, new Set(valores)]));
+}
+
+$('#verSalvos').addEventListener('click', () => {
+  abrirResultado();
+  document.body.dataset.salvos = '';
+  mostrarFavoritos();
+  mostrarAlertas();
+  scrollTo(0, 0);
+});
+$('#voltar').addEventListener('click', () => {
+  if (!consulta) location.href = 'index.html';
+  delete document.body.dataset.salvos;
+});
+
+// Abre cada favorito, um por vez, para ver se saiu do ar ou mudou de preço.
+$('#conferirFavoritos').addEventListener('click', async () => {
+  if (conferindo) return;
+  conferindo = true;
+  $('#conferirFavoritos').disabled = true;
+  const bloqueados = new Set();
+  let semPreco = 0;
+  let falhas = 0;
+  let feitos = 0;
+  for (const salvo of [...favoritos.values()]) {
+    $('#resultadoFavoritos').textContent = `Conferindo ${++feitos} de ${favoritos.size}...`;
+    if (bloqueados.has(salvo.ad.loja)) { falhas++; continue; }
+    try {
+      const preco = await (salvo.ad.loja === 'OLX' ? conferirNoOlx : conferirNoEnjoei)(salvo.ad);
+      salvo.saiu = false;
+      if (preco) salvo.ad.preco = preco;
+      else semPreco++;
+    } catch (e) {
+      if (e.message === 'SAIU') salvo.saiu = true;
+      else falhas++;
+      if (e.message === 'BLOQUEIO') bloqueados.add(salvo.ad.loja);
+    }
+    await new Promise((r) => setTimeout(r, PAUSA));
+  }
+  salvarFavoritos();
+  mostrarFavoritos();
+  $('#resultadoFavoritos').textContent = [
+    'Pronto.',
+    semPreco && `${semPreco} no ar, mas sem achar o preço atual.`,
+    falhas && `${falhas} não deram para conferir.`,
+  ].filter(Boolean).join(' ');
+  $('#conferirFavoritos').disabled = false;
+  conferindo = false;
+});
+
+$('#avisar').addEventListener('click', async () => {
+  const f = { ...consulta.filtros, ...Object.fromEntries(LOCAIS.map((n) => [n, lerFiltros()[n]])) };
+  const nome = [f.termo || nomeDaOpcao('categoria'), f.precoMax && `até ${reais.format(f.precoMax)}`].filter(Boolean).join(' ');
+  $('#avisar').disabled = true;
+  try {
+    await criarAlerta(nome, f, escolhas);
+    $('#avisar').textContent = 'Aviso criado';
+  } catch (e) {
+    $('#avisar').textContent = e.message === 'LIMITE' ? `Limite de ${LIMITE} avisos. Remova um em Salvos.` : 'Não consegui criar o aviso';
+  }
+});
+
+$('#conferirAlertas').addEventListener('click', async () => {
+  const botao = $('#conferirAlertas');
+  botao.disabled = true;
+  $('#resultadoAlertas').textContent = 'Conferindo...';
+  const r = await chrome.runtime.sendMessage('conferir').catch(() => ({ erro: true }));
+  $('#resultadoAlertas').textContent = r?.erro || !r ? 'Não consegui conferir agora.'
+    : r.novos ? `${r.novos} ${r.novos === 1 ? 'anúncio novo' : 'anúncios novos'}. O Chrome mostrou a notificação.` : 'Nada novo por enquanto.';
+  mostrarAlertas();
+  setTimeout(() => { botao.disabled = false; }, 60000); // não dá para ficar clicando sem parar
+});
+
+contarSalvos();
+const pedido = new URLSearchParams(location.search).get('alerta');
+if (pedido && globalThis.chrome?.storage) {
+  listarAlertas().then((alertas) => {
+    const alerta = alertas.find((a) => a.id === pedido);
+    if (alerta) abrirAlerta(alerta);
+  });
+}

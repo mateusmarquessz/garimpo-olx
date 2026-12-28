@@ -202,3 +202,48 @@ export async function buscarDescricao(ad) {
   if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
   return lerDescricao(await resposta.text(), ad.id);
 }
+
+// ---------- Preço atual de um anúncio salvo ----------
+
+function procurarPreco(no, id) {
+  if (!no || typeof no !== 'object') return null;
+  if (!Array.isArray(no)) {
+    if ([no.listId, no.list_id, no.adId].some((v) => String(v) === id)) {
+      const preco = paraNumero(no.priceValue ?? no.price);
+      if (preco) return preco;
+    }
+    if (/Offer/.test(String(no['@type'] ?? '')) && no.price) return Math.round(Number(no.price)) || null;
+  }
+  for (const filho of Object.values(no)) {
+    const achado = procurarPreco(filho, id);
+    if (achado) return achado;
+  }
+  return null;
+}
+
+export function lerPreco(html, id) {
+  const pagina = new DOMParser().parseFromString(html, 'text/html');
+  const blocos = [
+    pagina.querySelector('#initial-data')?.dataset.json,
+    pagina.querySelector('#__NEXT_DATA__')?.textContent,
+    ...[...pagina.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent),
+  ];
+  for (const bloco of blocos) {
+    try {
+      const preco = procurarPreco(JSON.parse(bloco), id);
+      if (preco) return preco;
+    } catch {
+      // bloco ausente ou que não é JSON
+    }
+  }
+  return null;
+}
+
+// null quer dizer que o anúncio está no ar, mas o preço não foi encontrado.
+export async function conferirNoOlx(ad) {
+  const resposta = await fetch(ad.url, { credentials: 'include', signal: AbortSignal.timeout(20000) });
+  if (resposta.status === 403 || resposta.status === 429) throw new Error('BLOQUEIO');
+  if (resposta.status === 404 || resposta.status === 410) throw new Error('SAIU');
+  if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+  return lerPreco(await resposta.text(), ad.id);
+}
