@@ -186,3 +186,8 @@ mark.atencao { --tom: var(--atencao); }
 .acoes { display: flex; justify-content: space-between; align-items: center; }
 .acoes button { min-height: 42px; padding: 0 20px; border: 1px solid var(--linha); border-radius: 8px; background: none; font-weight: 600; }
 #outros { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 14px; font-size: .95rem; color: var(--suave); }
+
+/* Site de origem e aviso de atualização */
+.loja { position: absolute; right: 10px; top: 10px; padding: 3px 9px; border-radius: 6px; background: #12151d; color: #fff; font-size: .8rem; font-weight: 600; }
+#permissao:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 18px; padding: 14px 20px; background: color-mix(in srgb, var(--atencao) 14%, var(--fundo)); }
+#permissao button { min-height: 42px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--acao); color: var(--sobre-acao); font-weight: 600; }

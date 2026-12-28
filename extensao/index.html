@@ -19,8 +19,13 @@
     <input name="termo" type="search" aria-label="Peça" placeholder="Ex.: RTX 3060 12GB" autocomplete="off">
     <button type="submit">Buscar</button>
   </form>
-  <p class="apoio">Usados do OLX, só de quem aceita OLX Pay.</p>
+  <p class="apoio">Usados do OLX, só de quem aceita OLX Pay, e do Enjoei.</p>
 </header>
+
+<div id="permissao" role="alert" hidden>
+  <p>A extensão foi atualizada e precisa recarregar para ler as descrições e buscar no Enjoei.</p>
+  <button type="button">Recarregar agora</button>
+</div>
 
 <section id="inicio">
   <h2>Ver por categoria</h2>
@@ -39,6 +44,11 @@
     <details id="filtros" open>
       <summary>Filtros <span id="quantos"></span></summary>
       <div class="campos">
+        <fieldset>
+          <legend>Site</legend>
+          <label class="opcao"><input form="busca" type="checkbox" name="siteOlx" value="sim" checked> OLX</label>
+          <label class="opcao"><input form="busca" type="checkbox" name="siteEnjoei" value="sim" checked> Enjoei</label>
+        </fieldset>
         <label>Categoria
           <select form="busca" name="categoria">
             <option value="">Toda a informática</option>
@@ -133,7 +143,7 @@
       <button id="ler" type="button"></button>
       <p id="andamento" role="status"></p>
     </div>
-    <p id="outros">Mesma busca em <a target="_blank" rel="noopener" data-site="mercadolivre">Mercado Livre</a> <a target="_blank" rel="noopener" data-site="enjoei">Enjoei</a> <a target="_blank" rel="noopener" data-site="facebook">Facebook Marketplace</a></p>
+    <p id="outros">Mesma busca em <a target="_blank" rel="noopener" data-site="mercadolivre">Mercado Livre</a> <a target="_blank" rel="noopener" data-site="facebook">Facebook Marketplace</a></p>
     <ul id="lista"></ul>
     <div class="fim">
       <button id="mais" type="button" hidden>Carregar mais anúncios</button>
@@ -145,10 +155,10 @@
   <h2 id="descTitulo"></h2>
   <p id="descTexto"></p>
   <div class="acoes">
-    <a target="_blank" rel="noopener">Abrir no OLX</a>
+    <a target="_blank" rel="noopener">Abrir anúncio</a>
     <button type="button">Fechar</button>
   </div>
 </dialog>
-<footer>Projeto pessoal, sem vínculo com o OLX. Pague sempre dentro do OLX.</footer>
+<footer>Projeto pessoal, sem vínculo com o OLX ou o Enjoei. Pague sempre dentro do site do anúncio.</footer>
 </body>
 </html>

@@ -32,7 +32,7 @@ export function filtrar(anuncios, f) {
   const desde = f.periodo ? Date.now() - Number(f.periodo) * DIA : 0;
   const lista = anuncios.filter((ad) => {
     const titulo = semAcento(ad.titulo);
-    return ad.olxPay
+    return (ad.loja !== 'OLX' || ad.olxPay)
       && (CONDICOES[f.condicao] ?? CONDICOES.usado)(semAcento(ad.condicao))
       && (BENEFICIOS[f.beneficio]?.(ad) ?? true)
       && (!f.precoMin || (ad.preco ?? 0) >= Number(f.precoMin))

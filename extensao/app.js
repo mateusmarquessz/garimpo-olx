@@ -1,4 +1,5 @@
 import { analisar } from './laudo.js';
+import { buscarNoEnjoei, descricaoDoEnjoei, foraDoEnjoei } from './enjoei.js';
 import { buscar, buscarDescricao, montarUrl } from './olx.js';
 import { contarFicha, filtrar, filtrarFicha } from './filtros.js';
 
@@ -12,7 +13,7 @@ const CHAVE = 'garimpo-preferencias';
 // Mudar estes campos só refiltra o que já foi carregado, sem nova consulta ao OLX.
 const LOCAIS = ['semDefeito', 'condicao', 'excluir', 'vendedor', 'periodo', 'baixou'];
 // Mudar estes refaz a busca no OLX.
-const REMOTOS = ['categoria', 'estado', 'precoMin', 'precoMax', 'beneficio', 'avaliado', 'ordem'];
+const REMOTOS = ['siteOlx', 'siteEnjoei', 'categoria', 'estado', 'precoMin', 'precoMax', 'beneficio', 'avaliado', 'ordem'];
 // Só o que costuma valer para qualquer peça fica guardado entre uma visita e outra.
 const GUARDADOS = ['estado', 'condicao', 'excluir'];
 
@@ -30,7 +31,7 @@ for (const uf of 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO
   campos.estado.add(new Option(uf, uf.toLowerCase()));
 }
 
-const lerFiltros = () => ({ avaliado: '', baixou: '', semDefeito: '', ...Object.fromEntries(new FormData(form)) });
+const lerFiltros = () => ({ avaliado: '', baixou: '', semDefeito: '', siteOlx: '', siteEnjoei: '', ...Object.fromEntries(new FormData(form)) });
 const palavras = (texto) => texto.split(',').map((p) => p.trim()).filter(Boolean);
 const nomeDaOpcao = (campo) => campos[campo].selectedOptions[0].text;
 
@@ -89,17 +90,38 @@ function atualizarSinal(ad) {
 }
 
 async function lerUm(ad) {
-  if (ad.descricao === null) guardarDescricao(ad, await buscarDescricao(ad));
+  if (ad.descricao === null) guardarDescricao(ad, await (ad.loja === 'OLX' ? buscarDescricao : descricaoDoEnjoei)(ad));
   atualizarSinal(ad);
 }
 
 const ERROS_LEITURA = {
-  BLOQUEIO: 'O OLX recusou a leitura. Espere alguns minutos antes de continuar.',
+  BLOQUEIO: 'O site recusou a leitura. Espere alguns minutos antes de continuar.',
   SEM_DESCRICAO: 'Não achei a descrição na página do anúncio.',
   SAIU: 'Este anúncio saiu do ar.',
-  TimeoutError: 'O OLX demorou demais para responder.',
+  TimeoutError: 'O site demorou demais para responder.',
+  TypeError: 'O Chrome não deixou abrir a página do anúncio. Recarregue a extensão em chrome://extensions ou confira a internet.',
 };
 const explicar = (e) => ERROS_LEITURA[e.message] ?? ERROS_LEITURA[e.name] ?? `Não consegui ler a descrição (${e.message}).`;
+
+// ---------- Permissão ----------
+
+// Quando os arquivos mudam mas a extensão não foi recarregada, o Chrome ainda usa as permissões antigas.
+const PRECISA = { origins: ['https://*.olx.com.br/*', 'https://*.enjoei.com.br/*'] };
+const naExtensao = globalThis.chrome?.permissions;
+
+async function conferirPermissao() {
+  if (naExtensao) $('#permissao').hidden = await naExtensao.contains(PRECISA);
+}
+
+$('#permissao button').addEventListener('click', async () => {
+  const jaPrevistas = PRECISA.origins.every((o) => chrome.runtime.getManifest().host_permissions?.includes(o));
+  if (!jaPrevistas) chrome.runtime.reload();
+  else {
+    await naExtensao.request(PRECISA);
+    conferirPermissao();
+  }
+});
+conferirPermissao();
 
 async function abrirDescricao(ad) {
   const janela = $('#descricao');
@@ -182,7 +204,6 @@ async function lerVarias() {
 // Só abre a busca pronta em outra aba; nada é lido desses sites.
 const OUTROS = {
   mercadolivre: (t) => `https://lista.mercadolivre.com.br/${encodeURIComponent(t.replace(/[\s/_]+/g, '-'))}_ITEM*CONDITION_2230581_NoIndex_True`,
-  enjoei: (t) => `https://www.enjoei.com.br/s?q=${encodeURIComponent(t)}`,
   facebook: (t) => `https://www.facebook.com/marketplace/search/?query=${encodeURIComponent(t)}`,
 };
 
@@ -194,7 +215,7 @@ function apontarOutros(termo) {
 
 function galeria(ad) {
   const moldura = el('div', 'moldura');
-  moldura.append(el('span', 'condicao', ad.condicao.replace('Usado - ', 'Usado, ') || 'Condição não informada'));
+  moldura.append(el('span', 'loja', ad.loja), el('span', 'condicao', ad.condicao.replace('Usado - ', 'Usado, ') || 'Condição não informada'));
   if (!ad.fotos.length) {
     moldura.classList.add('sem-foto');
     return moldura;
@@ -237,7 +258,7 @@ function cartao(ad) {
     el('p', 'local', ad.local),
     el('p', 'rodape', data),
   );
-  texto.lastChild.prepend(el('span', 'pay', ad.entrega ? 'OLX Pay com entrega' : 'OLX Pay'));
+  texto.lastChild.prepend(el('span', 'pay', ad.loja === 'OLX' ? (ad.entrega ? 'OLX Pay com entrega' : 'OLX Pay') : (ad.entrega ? 'Enjoei com entrega' : 'Enjoei, só em mãos')));
   const sinal = Object.assign(el('button', 'sinal'), { type: 'button' });
   sinal.addEventListener('click', () => abrirDescricao(ad));
   preencherSinal(ad, sinal);
@@ -297,6 +318,9 @@ function mostrarAtivos(f) {
     etiquetas.push(b);
   };
   const limparCampo = (campo) => () => { campos[campo].value = ''; form.requestSubmit(); };
+  if (Boolean(f.siteOlx) !== Boolean(f.siteEnjoei)) {
+    etiqueta(f.siteOlx ? 'Só OLX' : 'Só Enjoei', () => { campos.siteOlx.checked = campos.siteEnjoei.checked = true; form.requestSubmit(); });
+  }
   if (f.categoria && f.termo) etiqueta(nomeDaOpcao('categoria'), limparCampo('categoria'));
   if (f.estado) etiqueta(nomeDaOpcao('estado'), limparCampo('estado'));
   if (f.precoMin) etiqueta(`A partir de ${reais.format(f.precoMin)}`, limparCampo('precoMin'));
@@ -352,7 +376,7 @@ function mostrar() {
   for (const nome of LOCAIS) filtros[nome] = agora[nome];
   guardar(filtros);
   mostrarAtivos(filtros);
-  if (!consulta.pagina) return; // ainda esperando a primeira resposta
+  if (!consulta.pronta) return; // ainda esperando a primeira resposta
   const candidatos = filtrar([...anuncios.values()], filtros);
   mostrarFicha(candidatos);
   const visiveis = filtrarFicha(candidatos, escolhas);
@@ -363,29 +387,51 @@ function mostrar() {
     return cartoes.get(ad.id);
   }));
   mostrarPrecos(visiveis);
-  mais.hidden = consulta.fim;
-  if (!anuncios.size) avisar('O OLX não encontrou anúncios. Tente um nome mais curto, como "RTX 3060".');
-  else {
-    const escondidos = anuncios.size - visiveis.length;
-    const partes = [`${visiveis.length} na tela`];
-    if (escondidos) partes.push(`${escondidos} escondidos pelos filtros`);
-    partes.push(consulta.fim ? 'todos os do OLX já carregados' : `${anuncios.size} de ${consulta.total} do OLX carregados`);
-    avisar(partes.join(', '));
-  }
+  mais.hidden = consulta.fontes.every((fonte) => fonte.fim);
+  contar(visiveis.length);
   agendarMais();
+}
+
+function contar(visiveis) {
+  const { fontes, foraEnjoei } = consulta;
+  const falhas = fontes.filter((fonte) => fonte.erro).map((fonte) => fonte.erro);
+  const partes = [];
+  if (anuncios.size) {
+    const escondidos = anuncios.size - visiveis;
+    partes.push([`${visiveis} na tela`, escondidos && `${escondidos} escondidos pelos filtros`].filter(Boolean).join(', ') + '.');
+    const vindas = fontes.filter((fonte) => !fonte.erro || fonte.lidos);
+    partes.push(`Lidos: ${vindas.map((fonte) => `${Math.min(fonte.lidos, fonte.total)} de ${fonte.total} no ${fonte.nome}`).join(', ')}.`);
+  } else if (!falhas.length) partes.push('Nenhum anúncio encontrado. Tente um nome mais curto, como "RTX 3060".');
+  if (foraEnjoei) partes.push(`O Enjoei ficou de fora: ${foraEnjoei}.`);
+  avisar([...partes, ...falhas].join(' '), falhas.length > 0);
 }
 
 // ---------- Busca ----------
 
+const FONTES = {
+  OLX: (filtros, fonte) => buscar({ ...filtros, pagina: fonte.pagina + 1 }).then((r) => ({ ...r, recebidos: r.porPagina })),
+  Enjoei: (filtros, fonte) => buscarNoEnjoei(filtros, fonte.cursor),
+};
+
+function escolherFontes(f) {
+  const nenhum = !f.siteOlx && !f.siteEnjoei; // tudo desmarcado vale como tudo marcado
+  const foraEnjoei = f.siteEnjoei || nenhum ? foraDoEnjoei(f) : null;
+  const nomes = [];
+  if (f.siteOlx || nenhum || foraEnjoei) nomes.push('OLX');
+  if ((f.siteEnjoei || nenhum) && !foraEnjoei) nomes.push('Enjoei');
+  return { foraEnjoei, fontes: nomes.map((nome) => ({ nome, pagina: 0, lidos: 0, total: 0, fim: false, erro: '' })) };
+}
+
 const MARGEM = 900; // começa a carregar antes de a pessoa chegar no fim
-const SEGUIDAS = 4; // páginas em sequência sem a pessoa rolar, para não encher o OLX de pedidos
+const SEGUIDAS = 4; // páginas em sequência sem a pessoa rolar, para não encher os sites de pedidos
 let espera = null;
 
 // Carrega a próxima página quando o fim da lista está chegando.
 function agendarMais() {
   clearTimeout(espera);
   espera = setTimeout(() => {
-    if (!consulta || mais.hidden || mais.disabled || consulta.falhou) return;
+    if (!consulta || mais.hidden || mais.disabled) return;
+    if (!consulta.fontes.some((fonte) => !fonte.fim && !fonte.erro)) return; // com erro, só se a pessoa clicar
     if (mais.getBoundingClientRect().top > innerHeight + MARGEM) return;
     if (consulta.seguidas >= SEGUIDAS) return;
     consulta.seguidas++;
@@ -394,42 +440,47 @@ function agendarMais() {
 }
 
 const ERROS = {
-  BLOQUEIO: 'O OLX recusou a consulta. Espere alguns minutos antes de tentar de novo.',
-  FORMATO: 'O OLX mudou o formato da página, e o arquivo olx.js precisa ser ajustado.',
-  TimeoutError: 'O OLX demorou demais para responder. Tente de novo.',
+  BLOQUEIO: (site) => `O ${site} recusou a consulta. Espere alguns minutos antes de tentar de novo.`,
+  FORMATO: (site) => `O ${site} mudou o formato dos dados, e a extensão precisa ser ajustada.`,
+  TimeoutError: (site) => `O ${site} demorou demais para responder. Tente de novo.`,
 };
+const explicarBusca = (site, e) => (ERROS[e.message] ?? ERROS[e.name])?.(site) ?? `Não consegui buscar no ${site} (${e.message}).`;
 
+async function lerFonte(atual, fonte) {
+  try {
+    const r = await FONTES[fonte.nome](atual.filtros, fonte);
+    fonte.pagina++;
+    fonte.total = r.total;
+    fonte.cursor = r.cursor;
+    fonte.lidos += r.recebidos;
+    const novos = r.anuncios.filter((ad) => !anuncios.has(ad.id));
+    // no Enjoei uma página inteira pode cair no filtro de categoria sem ser o fim da lista
+    fonte.fim = fonte.lidos >= r.total || !r.recebidos || (fonte.nome === 'OLX' && !novos.length);
+    return novos;
+  } catch (e) {
+    fonte.erro = explicarBusca(fonte.nome, e);
+    return [];
+  }
+}
+
+// Pede uma página a cada site ao mesmo tempo e intercala os anúncios. Se um falhar, o outro aparece.
 async function carregar(atual) {
   mais.disabled = true;
   mais.textContent = 'Carregando...';
-  if (!atual.pagina) avisar('Buscando no OLX...');
-  try {
-    const pagina = atual.pagina + 1;
-    const r = await buscar({ ...atual.filtros, pagina });
-    if (atual !== consulta) return; // outra busca começou no meio do caminho
-    atual.pagina = pagina;
-    atual.total = r.total;
-    atual.falhou = false;
-    mais.disabled = false;
-    const antes = anuncios.size;
-    for (const ad of r.anuncios) {
-      if (anuncios.has(ad.id)) continue;
+  const vez = atual.fontes.filter((fonte) => !fonte.fim && !fonte.erro);
+  if (!atual.pronta) avisar(`Buscando no ${vez.map((fonte) => fonte.nome).join(' e no ')}...`);
+  const listas = await Promise.all(vez.map((fonte) => lerFonte(atual, fonte)));
+  if (atual !== consulta) return; // outra busca começou no meio do caminho
+  for (let i = 0; i < Math.max(0, ...listas.map((l) => l.length)); i++) {
+    for (const ad of listas.map((l) => l[i]).filter(Boolean)) {
       avaliar(ad);
       anuncios.set(ad.id, ad);
     }
-    atual.fim = anuncios.size === antes || pagina * r.porPagina >= r.total;
-    mostrar();
-  } catch (e) {
-    if (atual !== consulta) return;
-    atual.falhou = true; // só tenta de novo se a pessoa clicar
-    if (!anuncios.size) lista.replaceChildren();
-    avisar(ERROS[e.message] ?? ERROS[e.name] ?? `Não consegui buscar no OLX (${e.message}). Tente de novo.`, true);
-  } finally {
-    if (atual === consulta) {
-      mais.disabled = false;
-      mais.textContent = 'Carregar mais anúncios';
-    }
   }
+  atual.pronta = true;
+  mais.disabled = false;
+  mais.textContent = 'Carregar mais anúncios';
+  mostrar();
 }
 
 function guardar(filtros) {
@@ -460,7 +511,7 @@ form.addEventListener('submit', (evento) => {
   anuncios = new Map();
   cartoes = new Map();
   lista.replaceChildren(...Array.from({ length: 8 }, () => el('li', 'espera')));
-  consulta = { filtros, pagina: 0, total: 0, fim: false, falhou: false, seguidas: 0 };
+  consulta = { filtros, pronta: false, seguidas: 0, ...escolherFontes(filtros) };
   mostrar();
   carregar(consulta);
 });
@@ -468,6 +519,7 @@ form.addEventListener('submit', (evento) => {
 document.addEventListener('input', ({ target }) => { if (consulta && LOCAIS.includes(target.name)) mostrar(); });
 document.addEventListener('change', ({ target }) => { if (consulta && REMOTOS.includes(target.name)) form.requestSubmit(); });
 mais.addEventListener('click', () => {
+  for (const fonte of consulta.fontes) fonte.erro = '';
   consulta.seguidas = 0;
   carregar(consulta);
 });

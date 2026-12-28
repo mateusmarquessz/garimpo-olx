@@ -103,6 +103,7 @@ function simplificar(ad) {
   const condicao = ad.properties?.find((p) => /condition/i.test(p.name) || p.label === 'Condição')?.value;
   const local = ad.locationDetails;
   return {
+    loja: 'OLX',
     id: String(ad.listId),
     titulo: ad.subject ?? '',
     preco: paraNumero(ad.priceValue ?? ad.price),
