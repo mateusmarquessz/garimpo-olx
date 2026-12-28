@@ -1,9 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Garimpo de Hardware",
-  "version": "1.0.0",
-  "description": "Busca pessoal de hardware usado com OLX Pay. Projeto independente, sem vínculo com o OLX.",
+  "version": "2.0.0",
+  "description": "Traz os anúncios do OLX para a página do Garimpo. Projeto pessoal, sem vínculo com o OLX.",
   "action": { "default_title": "Abrir o Garimpo de Hardware" },
-  "background": { "service_worker": "fundo.js" },
-  "host_permissions": ["https://www.olx.com.br/*"]
+  "background": { "service_worker": "fundo.js", "type": "module" },
+  "host_permissions": ["https://www.olx.com.br/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://mateusmarquessz.github.io/garimpo-olx/*"],
+      "js": ["ponte.js"],
+      "run_at": "document_start"
+    }
+  ]
 }

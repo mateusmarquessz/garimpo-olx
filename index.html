@@ -3,69 +3,104 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Monte uma busca de hardware no OLX só com anúncios que aceitam OLX Pay.">
+<meta name="description" content="Busca de hardware usado no OLX, só anúncios que aceitam OLX Pay.">
 <title>Garimpo de Hardware</title>
-<link rel="stylesheet" href="extensao/estilo.css">
-<link rel="stylesheet" href="site.css">
-<script type="module" src="site.js"></script>
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="app.js"></script>
 </head>
 <body>
 <header>
-  <h1>Garimpo de Hardware</h1>
-  <p>Escolha a peça e abra o OLX já filtrado por anúncios com OLX Pay.</p>
+  <div class="largura">
+    <h1><a href="./">Garimpo de Hardware</a></h1>
+    <p>Peças usadas do OLX, só de quem aceita OLX Pay.</p>
+    <form id="busca" role="search">
+      <input name="termo" type="search" aria-label="O que você procura?" placeholder="Que peça você procura?" autocomplete="off" required>
+      <button type="submit">Buscar</button>
+    </form>
+  </div>
 </header>
-<main>
-  <form id="busca">
-    <div class="principal">
-      <label class="termo">O que você procura?
-        <input name="termo" type="search" placeholder="Ex.: RTX 3060 12GB" required>
-      </label>
-      <button type="submit">Buscar no OLX</button>
+<div class="largura corpo-pagina">
+  <aside>
+    <details id="filtros" open>
+      <summary>Filtros e ordem</summary>
+      <div class="campos">
+          <label>Categoria
+            <select form="busca" name="categoria">
+              <option value="">Toda a informática</option>
+              <option value="placas-de-video">Placas de vídeo</option>
+              <option value="processadores">Processadores</option>
+              <option value="memoria-ram">Memória RAM</option>
+              <option value="armazenamento">Armazenamento</option>
+              <option value="pecas-de-hardware">Peças de hardware</option>
+              <option value="computadores-e-desktops">Computadores</option>
+              <option value="notebooks">Notebooks</option>
+              <option value="monitores">Monitores</option>
+              <option value="perifericos-e-acessorios-de-computador">Periféricos</option>
+              <option value="conectividade-e-dispositivos-de-rede">Rede</option>
+            </select>
+          </label>
+          <label>Estado <select form="busca" name="estado"><option value="">Brasil todo</option></select></label>
+          <label>Preço mínimo <input form="busca" name="precoMin" type="number" min="0" placeholder="R$"></label>
+          <label>Preço máximo <input form="busca" name="precoMax" type="number" min="0" placeholder="R$"></label>
+          <label>Condição
+            <select form="busca" name="condicao">
+              <option value="usado">Só usados</option>
+              <option value="excelente">Usado - Excelente</option>
+              <option value="todos">Usados e novos</option>
+            </select>
+          </label>
+          <label>Ordenar por
+            <select form="busca" name="ordem">
+              <option value="relevancia">Relevância</option>
+              <option value="menor">Menor preço</option>
+              <option value="maior">Maior preço</option>
+              <option value="recentes">Mais recentes</option>
+            </select>
+          </label>
+          <label>Esconder títulos com
+            <input form="busca" name="excluir" placeholder="Ex.: pc, notebook, caixa">
+          </label>
+          <label>Entrega
+            <select form="busca" name="entrega">
+              <option value="">Tanto faz</option>
+              <option value="sim">Só com entrega</option>
+            </select>
+          </label>
+        <button id="limpar" type="button" class="discreto">Limpar filtros</button>
+      </div>
+    </details>
+  </aside>
+  <main>
+    <section id="instalar" class="quadro" hidden>
+      <h2>Falta a extensão para os anúncios aparecerem aqui</h2>
+      <p>O navegador não deixa um site ler o OLX sozinho. Instale uma vez, no Chrome do computador:</p>
+        <ol>
+          <li><a href="https://github.com/mateusmarquessz/garimpo-olx/archive/refs/heads/main.zip">Baixe o ZIP</a> e extraia numa pasta que você não vá apagar.</li>
+          <li>Abra <code>chrome://extensions</code> e ligue o Modo do desenvolvedor.</li>
+          <li>Clique em "Carregar sem compactação" e escolha a pasta <code>extensao</code>.</li>
+          <li>Volte aqui e recarregue a página.</li>
+        </ol>
+      <p>No celular, faça a busca e use o link para abrir o resultado no OLX.</p>
+    </section>
+    <section id="sugestoes">
+      <h2>Comece por uma destas</h2>
+      <div>
+        <button type="button">RTX 3060</button>
+        <button type="button">RX 6600</button>
+        <button type="button">Ryzen 5 5600</button>
+        <button type="button">SSD NVMe 1TB</button>
+        <button type="button">DDR4 16GB</button>
+        <button type="button">Fonte 650W</button>
+      </div>
+    </section>
+    <div class="barra">
+      <p id="status" role="status"></p>
+      <a id="noOlx" target="_blank" rel="noopener" hidden>Ver esta busca no OLX</a>
     </div>
-    <div class="filtros">
-      <label>Categoria
-        <select name="categoria">
-          <option value="">Toda a informática</option>
-          <option value="placas-de-video">Placas de vídeo</option>
-          <option value="processadores">Processadores</option>
-          <option value="memoria-ram">Memória RAM</option>
-          <option value="armazenamento">Armazenamento</option>
-          <option value="pecas-de-hardware">Peças de hardware</option>
-          <option value="computadores-e-desktops">Computadores</option>
-          <option value="notebooks">Notebooks</option>
-          <option value="monitores">Monitores</option>
-          <option value="perifericos-e-acessorios-de-computador">Periféricos</option>
-          <option value="conectividade-e-dispositivos-de-rede">Rede</option>
-        </select>
-      </label>
-      <label>Estado <select name="estado"><option value="">Brasil todo</option></select></label>
-      <label>Preço mínimo <input name="precoMin" type="number" min="0" placeholder="R$"></label>
-      <label>Preço máximo <input name="precoMax" type="number" min="0" placeholder="R$"></label>
-      <label>OLX Pay
-        <select name="beneficio">
-          <option value="1">Pague online</option>
-          <option value="2">Com entrega</option>
-          <option value="3">Frete grátis</option>
-          <option value="4">Até 10x sem juros</option>
-        </select>
-      </label>
-      <label>Ordenar por
-        <select name="ordem">
-          <option value="menor">Menor preço</option>
-          <option value="maior">Maior preço</option>
-          <option value="recentes">Mais recentes</option>
-          <option value="relevancia">Relevância</option>
-        </select>
-      </label>
-    </div>
-  </form>
-  <p class="aviso">O OLX não separa novo de usado neste filtro. Confira a condição em cada anúncio.</p>
-  <section id="recentes" hidden>
-    <h2>Últimas buscas</h2>
-    <ul></ul>
-    <button type="button" id="limpar">Limpar</button>
-  </section>
-</main>
-<footer>Projeto pessoal, sem vínculo com o OLX. As últimas buscas ficam só no seu navegador. Pague sempre dentro do OLX.</footer>
+    <ul id="lista"></ul>
+    <button id="mais" type="button" hidden>Carregar mais anúncios</button>
+  </main>
+</div>
+<footer class="largura">Projeto pessoal, sem vínculo com o OLX. Pague sempre dentro do OLX.</footer>
 </body>
 </html>

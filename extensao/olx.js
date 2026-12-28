@@ -102,8 +102,8 @@ export function lerPagina(html) {
   };
 }
 
-export async function buscar(filtros, sinal) {
-  const resposta = await fetch(montarUrl(filtros), { credentials: 'include', signal: sinal });
+export async function buscar(filtros) {
+  const resposta = await fetch(montarUrl(filtros), { credentials: 'include' });
   if (resposta.status === 403 || resposta.status === 429) throw new Error('BLOQUEIO');
   if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
   return lerPagina(await resposta.text());
