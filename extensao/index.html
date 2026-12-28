@@ -19,11 +19,44 @@
     <input name="termo" type="search" aria-label="Peça" placeholder="Ex.: RTX 3060 12GB" autocomplete="off">
     <button type="submit">Buscar</button>
   </form>
+  <div id="comeco">
+        <label data-vai="categoria">Categoria
+          <select form="busca" name="categoria">
+            <option value="">Toda a informática</option>
+            <option value="placas-de-video">Placas de vídeo</option>
+            <option value="processadores">Processadores</option>
+            <option value="memoria-ram">Memória RAM</option>
+            <option value="armazenamento">Armazenamento</option>
+            <option value="pecas-de-hardware">Peças de hardware</option>
+            <option value="computadores-e-desktops">Computadores</option>
+            <option value="notebooks">Notebooks</option>
+            <option value="monitores">Monitores</option>
+            <option value="perifericos-e-acessorios-de-computador">Periféricos</option>
+            <option value="conectividade-e-dispositivos-de-rede">Rede</option>
+          </select>
+        </label>
+        <fieldset data-vai="preco">
+          <legend>Preço</legend>
+          <div class="faixa">
+            <input form="busca" name="precoMin" type="number" min="0" inputmode="numeric" aria-label="Preço mínimo" placeholder="Mínimo">
+            <input form="busca" name="precoMax" type="number" min="0" inputmode="numeric" aria-label="Preço máximo" placeholder="Máximo">
+          </div>
+        </fieldset>
+      <label data-vai="ordem" class="ordem">Ordenar por
+        <select form="busca" name="ordem">
+          <option value="relevancia">Relevância</option>
+          <option value="menor">Menor preço</option>
+          <option value="maior">Maior preço</option>
+          <option value="recentes">Mais recentes</option>
+        </select>
+      </label>
+  </div>
   <fieldset id="modo">
     <legend>Descrição dos anúncios</legend>
     <label><input form="busca" type="radio" name="modo" value="sem" checked> Sem descrição</label>
     <label><input form="busca" type="radio" name="modo" value="com"> Com descrição</label>
   </fieldset>
+  <p id="dica">Lê até 50 anúncios antes de mostrar a lista, para avisar de defeito. Leva de 1 a 2 minutos.</p>
   <p class="apoio">Usados do OLX, só de quem aceita OLX Pay, e do Enjoei.</p>
 </header>
 
@@ -49,28 +82,8 @@
     <details id="filtros" open>
       <summary>Filtros <span id="quantos"></span></summary>
       <div class="campos">
-        <label>Categoria
-          <select form="busca" name="categoria">
-            <option value="">Toda a informática</option>
-            <option value="placas-de-video">Placas de vídeo</option>
-            <option value="processadores">Processadores</option>
-            <option value="memoria-ram">Memória RAM</option>
-            <option value="armazenamento">Armazenamento</option>
-            <option value="pecas-de-hardware">Peças de hardware</option>
-            <option value="computadores-e-desktops">Computadores</option>
-            <option value="notebooks">Notebooks</option>
-            <option value="monitores">Monitores</option>
-            <option value="perifericos-e-acessorios-de-computador">Periféricos</option>
-            <option value="conectividade-e-dispositivos-de-rede">Rede</option>
-          </select>
-        </label>
-        <fieldset>
-          <legend>Preço</legend>
-          <div class="faixa">
-            <input form="busca" name="precoMin" type="number" min="0" inputmode="numeric" aria-label="Preço mínimo" placeholder="Mínimo">
-            <input form="busca" name="precoMax" type="number" min="0" inputmode="numeric" aria-label="Preço máximo" placeholder="Máximo">
-          </div>
-        </fieldset>
+        <i data-lugar="categoria"></i>
+        <i data-lugar="preco"></i>
         <label>Estado
           <select form="busca" name="estado"><option value="">Brasil todo</option></select>
         </label>
@@ -137,19 +150,18 @@
         <h2 id="titulo"></h2>
         <p id="status" role="status"></p>
       </div>
-      <label class="ordem">Ordenar por
-        <select form="busca" name="ordem">
-          <option value="relevancia">Relevância</option>
-          <option value="menor">Menor preço</option>
-          <option value="maior">Maior preço</option>
-          <option value="recentes">Mais recentes</option>
-        </select>
-      </label>
+      <i data-lugar="ordem"></i>
     </div>
     <div id="ativos" aria-label="Filtros ativos"></div>
     <div id="leitura" hidden>
       <button id="ler" type="button"></button>
       <p id="andamento" role="status"></p>
+    </div>
+    <div id="preparo">
+      <h3>Lendo as descrições</h3>
+      <progress max="1" value="0" aria-label="Descrições lidas"></progress>
+      <p id="passo" role="status"></p>
+      <button type="button">Ver a lista agora</button>
     </div>
     <ul id="lista"></ul>
     <div class="fim">

@@ -174,14 +174,15 @@ async function lerSite(esta, loja) {
     const ad = naTela.find((a) => a.loja === loja && a.descricao === null && !esta.tentados.has(a.id));
     if (!ad) return;
     esta.tentados.add(ad.id);
-    $('#andamento').textContent = `Lendo ${esta.tentados.size} de ${esta.total}...`;
     try {
       await lerUm(ad);
       esta.lidos.push(ad);
       seguidas = 0;
+      if (leitura === esta) mostrarAndamento(esta);
       if (consulta === esta.consulta && ad.laudo.nivel === 'defeito' && campos.semDefeito.checked) mostrar();
     } catch (e) {
       esta.falhas++;
+      if (!esta.parar && leitura === esta) mostrarAndamento(esta);
       if (e.message === 'BLOQUEIO' || ++seguidas >= 3) { // para só este site; o outro continua
         esta.avisos.push(`${loja}: ${explicar(e)}`);
         return;
@@ -191,6 +192,30 @@ async function lerSite(esta, loja) {
   }
 }
 
+// Com descrição, a lista só aparece depois da leitura (ou quando a pessoa pede).
+function preparar() {
+  document.body.dataset.preparando = '';
+  $('#preparo h3').textContent = 'Buscando anúncios';
+  $('#preparo progress').removeAttribute('value');
+  $('#passo').textContent = '';
+}
+
+function revelar() {
+  if (!('preparando' in document.body.dataset)) return;
+  delete document.body.dataset.preparando;
+  agendarMais();
+}
+
+function mostrarAndamento(esta) {
+  const feitas = esta.lidos.length + esta.falhas;
+  const ruins = esta.lidos.filter((ad) => ad.laudo.nivel === 'defeito').length;
+  const texto = `${feitas} de ${esta.total} lidas${ruins ? `, ${ruins} com sinal de defeito` : ''}`;
+  $('#andamento').textContent = texto;
+  $('#passo').textContent = texto;
+  $('#preparo h3').textContent = 'Lendo as descrições';
+  Object.assign($('#preparo progress'), { max: esta.total, value: feitas });
+}
+
 async function lerVarias() {
   const faltam = naTela.filter((ad) => ad.descricao === null);
   if (!faltam.length) return;
@@ -198,6 +223,7 @@ async function lerVarias() {
   leitura = esta;
   $('#ler').hidden = false;
   $('#ler').textContent = 'Parar';
+  mostrarAndamento(esta);
   await Promise.all([...new Set(faltam.map((ad) => ad.loja))].map((loja) => lerSite(esta, loja)));
   if (leitura !== esta) return; // outra busca já tomou o lugar desta
   leitura = null;
@@ -430,7 +456,7 @@ let espera = null;
 function agendarMais() {
   clearTimeout(espera);
   espera = setTimeout(() => {
-    if (!consulta || mais.hidden || mais.disabled) return;
+    if (!consulta || mais.hidden || mais.disabled || 'preparando' in document.body.dataset) return;
     if (!consulta.fontes.some((fonte) => !fonte.fim && !fonte.erro)) return; // com erro, só se a pessoa clicar
     if (mais.getBoundingClientRect().top > innerHeight + MARGEM) return;
     if (consulta.seguidas >= SEGUIDAS) return;
@@ -482,11 +508,21 @@ async function carregar(atual) {
   mais.disabled = false;
   mais.textContent = 'Carregar mais anúncios';
   mostrar();
-  if (primeira && campos.modo.value === 'com') lerVarias();
+  if (!primeira) return;
+  if (campos.modo.value === 'com') await lerVarias();
+  if (atual === consulta) revelar();
 }
 
 function guardar(filtros) {
   localStorage.setItem(CHAVE, JSON.stringify(Object.fromEntries(GUARDADOS.map((n) => [n, filtros[n]]))));
+}
+
+// Os filtros da abertura são os mesmos da lateral: só mudam de lugar na primeira busca.
+function abrirResultado() {
+  document.body.dataset.tela = 'resultado';
+  for (const bloco of document.querySelectorAll('#comeco > [data-vai]')) {
+    $(`[data-lugar="${bloco.dataset.vai}"]`).replaceWith(bloco);
+  }
 }
 
 form.addEventListener('submit', (evento) => {
@@ -502,7 +538,9 @@ form.addEventListener('submit', (evento) => {
     escolhas = new Map(); // a ficha de uma placa de vídeo não serve para um notebook
     $('#ficha').replaceChildren();
   }
-  document.body.dataset.tela = 'resultado';
+  abrirResultado();
+  delete document.body.dataset.preparando;
+  if (filtros.modo === 'com') preparar();
   $('#titulo').textContent = filtros.termo || nomeDaOpcao('categoria');
   $('#noOlx').href = montarUrl(filtros);
   apontarOutros($('#titulo').textContent);
@@ -540,6 +578,7 @@ addEventListener('scroll', () => {
 }, { passive: true });
 
 $('#ler').addEventListener('click', () => (leitura ? pararLeitura() : lerVarias()));
+$('#preparo button').addEventListener('click', revelar);
 $('#descricao button').addEventListener('click', () => $('#descricao').close());
 $('#descricao').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 

@@ -2,14 +2,19 @@
 
 const BUSCA = 'https://enjusearch.enjoei.com.br/graphql';
 const POR_PAGINA = 30;
-const CONSULTA = `query searchProducts($term: String!, $first: Int, $after: String, $used: Boolean, $price_min: Float, $price_max: Float) {
-  search(products: { term: $term, filters: { used: $used, price_min: $price_min, price_max: $price_max } }) {
+const CONSULTA = `query searchProducts($term: String!, $first: Int, $after: String, $used: Boolean, $price_min: Float, $price_max: Float, $sort: SortSearchInput) {
+  search(products: { term: $term, sort: $sort, filters: { used: $used, price_min: $price_min, price_max: $price_max } }) {
     products(first: $first, after: $after) {
       total
       edges { cursor node { id used path photo { image_public_id } title { name } price { original current } shipping { free type } } }
     }
   }
 }`;
+
+const ORDENS = {
+  menor: { fields: ['price'], orders: ['asc'] },
+  maior: { fields: ['price'], orders: ['desc'] },
+};
 
 // Para buscar uma categoria sem digitar nada. As que faltam aqui não têm um bom nome de busca.
 const TERMOS = {
@@ -100,6 +105,7 @@ async function pedir(url, opcoes) {
 export async function buscarNoEnjoei(f, cursor) {
   const variables = { term: f.termo || TERMOS[f.categoria], first: POR_PAGINA };
   if (cursor) variables.after = cursor;
+  if (ORDENS[f.ordem]) variables.sort = ORDENS[f.ordem];
   if (f.precoMin) variables.price_min = Number(f.precoMin);
   if (f.precoMax) variables.price_max = Number(f.precoMax);
   // "novo" e "todos" são escolhas da tela, que não refazem a busca: por isso vêm os dois tipos
