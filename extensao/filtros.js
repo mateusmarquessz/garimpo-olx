@@ -38,6 +38,7 @@ export function filtrar(anuncios, f) {
       && (!f.precoMin || (ad.preco ?? 0) >= Number(f.precoMin))
       && (!f.precoMax || (ad.preco !== null && ad.preco <= Number(f.precoMax)))
       && (!f.vendedor || ad.profissional === (f.vendedor === 'loja'))
+      && (!f.semDefeito || ad.laudo?.nivel !== 'defeito')
       && (!f.baixou || ad.precoAntigo > ad.preco)
       && (!desde || ad.data >= desde)
       && !excluir.some((p) => contemPalavra(titulo, p));

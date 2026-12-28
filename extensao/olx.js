@@ -143,3 +143,61 @@ export async function buscar(filtros) {
   if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
   return lerPagina(await resposta.text());
 }
+
+// ---------- Descrição de um anúncio ----------
+
+// Percorre um JSON e devolve o texto do anúncio, onde quer que ele esteja.
+function procurarTexto(no, id) {
+  if (!no || typeof no !== 'object') return null;
+  if (!Array.isArray(no)) {
+    const doAnuncio = [no.listId, no.list_id, no.adId].some((v) => String(v) === id)
+      || /Product|Offer|Vehicle/.test(String(no['@type'] ?? ''));
+    const texto = no.body ?? no.description;
+    if (doAnuncio && typeof texto === 'string' && texto.trim() && !texto.startsWith('$')) return texto;
+  }
+  for (const filho of Object.values(no)) {
+    const achado = procurarTexto(filho, id);
+    if (achado) return achado;
+  }
+  return null;
+}
+
+function tentarJson(texto, id) {
+  try {
+    return procurarTexto(JSON.parse(texto), id);
+  } catch {
+    return null;
+  }
+}
+
+export function lerDescricao(html, id) {
+  const pagina = new DOMParser().parseFromString(html, 'text/html');
+  const candidatos = [
+    () => tentarJson(pagina.querySelector('#initial-data')?.dataset.json, id),
+    () => tentarJson(pagina.querySelector('#__NEXT_DATA__')?.textContent, id),
+    () => {
+      const textos = [...juntarDados(html).matchAll(/"body":("(?:[^"\\]|\\.)*")/g)].map((m) => JSON.parse(m[1]));
+      return textos.filter((t) => !t.startsWith('$')).sort((a, b) => b.length - a.length)[0];
+    },
+    () => [...pagina.querySelectorAll('script[type="application/ld+json"]')]
+      .map((s) => tentarJson(s.textContent, id)).find(Boolean),
+    () => pagina.querySelector('[data-section="description"], [data-testid="ad-description"]')?.innerHTML,
+    () => pagina.querySelector('meta[property="og:description"]')?.content,
+  ];
+  for (const tentar of candidatos) {
+    const texto = tentar();
+    if (!texto) continue;
+    const limpo = new DOMParser().parseFromString(texto.replace(/<br\s*\/?>|<\/p>/gi, '\n').replace(/\n/g, '&#10;'), 'text/html');
+    const pronto = limpo.body.textContent.replace(/\n{3,}/g, '\n\n').trim();
+    if (pronto) return pronto;
+  }
+  throw new Error('SEM_DESCRICAO');
+}
+
+export async function buscarDescricao(ad) {
+  const resposta = await fetch(ad.url, { credentials: 'include', signal: AbortSignal.timeout(20000) });
+  if (resposta.status === 403 || resposta.status === 429) throw new Error('BLOQUEIO');
+  if (resposta.status === 404 || resposta.status === 410) throw new Error('SAIU');
+  if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+  return lerDescricao(await resposta.text(), ad.id);
+}

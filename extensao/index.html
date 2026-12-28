@@ -64,6 +64,10 @@
             <input form="busca" name="precoMax" type="number" min="0" inputmode="numeric" aria-label="Preço máximo" placeholder="Máximo">
           </div>
         </fieldset>
+        <fieldset>
+          <legend>Defeito</legend>
+          <label class="opcao"><input form="busca" type="checkbox" name="semDefeito" value="sim"> Esconder com sinal de defeito</label>
+        </fieldset>
         <label>Condição
           <select form="busca" name="condicao">
             <option value="usado">Só usados</option>
@@ -125,6 +129,11 @@
     </div>
     <div id="ativos" aria-label="Filtros ativos"></div>
     <p id="precos" hidden></p>
+    <div id="leitura" hidden>
+      <button id="ler" type="button"></button>
+      <p id="andamento" role="status"></p>
+    </div>
+    <p id="outros">Mesma busca em <a target="_blank" rel="noopener" data-site="mercadolivre">Mercado Livre</a> <a target="_blank" rel="noopener" data-site="enjoei">Enjoei</a> <a target="_blank" rel="noopener" data-site="facebook">Facebook Marketplace</a></p>
     <ul id="lista"></ul>
     <div class="fim">
       <button id="mais" type="button" hidden>Carregar mais anúncios</button>
@@ -132,6 +141,14 @@
     </div>
   </main>
 </div>
+<dialog id="descricao" aria-labelledby="descTitulo">
+  <h2 id="descTitulo"></h2>
+  <p id="descTexto"></p>
+  <div class="acoes">
+    <a target="_blank" rel="noopener">Abrir no OLX</a>
+    <button type="button">Fechar</button>
+  </div>
+</dialog>
 <footer>Projeto pessoal, sem vínculo com o OLX. Pague sempre dentro do OLX.</footer>
 </body>
 </html>
