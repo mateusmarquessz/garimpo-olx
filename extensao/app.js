@@ -1,85 +1,162 @@
 import { buscar, montarUrl } from './olx.js';
 import { filtrar } from './filtros.js';
 
-const form = document.querySelector('#busca');
-const status = document.querySelector('#status');
-const lista = document.querySelector('#lista');
-const mais = document.querySelector('#mais');
-const noOlx = document.querySelector('#noOlx');
-const sugestoes = document.querySelector('#sugestoes');
-const painel = document.querySelector('#filtros');
-const CHAVE = 'garimpo-filtros';
+const $ = (seletor) => document.querySelector(seletor);
+const form = $('#busca');
+const campos = form.elements;
+const lista = $('#lista');
+const mais = $('#mais');
+const painel = $('#filtros');
+const CHAVE = 'garimpo-preferencias';
 // Mudar estes campos só refiltra o que já foi carregado, sem nova consulta ao OLX.
 const LOCAIS = ['condicao', 'excluir', 'entrega'];
 // Mudar estes refaz a busca no OLX.
 const REMOTOS = ['categoria', 'estado', 'precoMin', 'precoMax', 'ordem'];
-
-for (const uf of 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO'.split(' ')) {
-  form.estado.add(new Option(uf, uf.toLowerCase()));
-}
+// Só o que costuma valer para qualquer peça fica guardado entre uma visita e outra.
+const GUARDADOS = ['estado', 'condicao', 'excluir'];
 
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 let anuncios = new Map();
 let consulta = null;
 
-const lerFiltros = () => Object.fromEntries(new FormData(form));
-
-function avisar(texto, erro = false) {
-  status.textContent = texto;
-  status.classList.toggle('erro', erro);
+for (const uf of 'AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO'.split(' ')) {
+  campos.estado.add(new Option(uf, uf.toLowerCase()));
 }
+
+const lerFiltros = () => ({ entrega: '', ...Object.fromEntries(new FormData(form)) });
+const palavras = (texto) => texto.split(',').map((p) => p.trim()).filter(Boolean);
+const nomeDaOpcao = (campo) => campos[campo].selectedOptions[0].text;
 
 function el(tag, classe, texto) {
   const no = document.createElement(tag);
-  no.className = classe;
+  if (classe) no.className = classe;
   if (texto) no.textContent = texto;
   return no;
 }
 
-function montarFoto(endereco) {
-  const semFoto = () => el('div', 'foto vazia', 'Sem foto');
-  if (!endereco) return semFoto();
-  const foto = el('img', 'foto');
-  foto.addEventListener('error', () => foto.replaceWith(semFoto()), { once: true });
-  return Object.assign(foto, { loading: 'lazy', alt: '', src: endereco });
+function avisar(texto, erro = false) {
+  $('#status').textContent = texto;
+  $('#status').classList.toggle('erro', erro);
+}
+
+// ---------- Cartão ----------
+
+function galeria(ad) {
+  const moldura = el('div', 'moldura');
+  moldura.append(el('span', 'condicao', ad.condicao.replace('Usado - ', 'Usado, ') || 'Condição não informada'));
+  if (!ad.fotos.length) {
+    moldura.classList.add('sem-foto');
+    return moldura;
+  }
+  const foto = Object.assign(el('img'), { loading: 'lazy', alt: '' });
+  foto.addEventListener('error', () => moldura.classList.add('sem-foto'));
+  foto.addEventListener('load', () => moldura.classList.remove('sem-foto'));
+  foto.src = ad.fotos[0];
+  moldura.prepend(foto);
+  if (ad.fotos.length === 1) return moldura;
+
+  let atual = 0;
+  const contador = el('span', 'contador', `1/${ad.fotos.length}`);
+  const botao = (classe, nome, passo) => {
+    const b = Object.assign(el('button', `seta ${classe}`), { type: 'button' });
+    b.setAttribute('aria-label', `${nome} de ${ad.titulo}`);
+    b.addEventListener('click', () => {
+      atual = (atual + passo + ad.fotos.length) % ad.fotos.length;
+      foto.src = ad.fotos[atual];
+      contador.textContent = `${atual + 1}/${ad.fotos.length}`;
+    });
+    return b;
+  };
+  moldura.append(botao('volta', 'Foto anterior', -1), botao('vai', 'Próxima foto', 1), contador);
+  return moldura;
 }
 
 function cartao(ad) {
-  const item = document.createElement('li');
-  const link = document.createElement('a');
-  Object.assign(link, { href: ad.url, target: '_blank', rel: 'noopener', title: ad.titulo });
-  const corpo = el('div', 'corpo');
-  const preco = el('div', 'preco', ad.preco === null ? 'Sem preço' : reais.format(ad.preco));
+  const item = el('li', 'cartao');
+  const preco = el('p', 'preco', ad.preco === null ? 'Sem preço' : reais.format(ad.preco));
   if (ad.precoAntigo > ad.preco) preco.append(' ', el('s', '', reais.format(ad.precoAntigo)));
-  corpo.append(
+  const link = Object.assign(el('a', '', ad.titulo), { href: ad.url, target: '_blank', rel: 'noopener', title: ad.titulo });
+  const titulo = el('h3');
+  titulo.append(link);
+  const texto = el('div', 'texto');
+  const data = ad.data ? new Date(ad.data).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }) : '';
+  texto.append(
     preco,
-    el('div', 'titulo', ad.titulo),
-    el('div', 'detalhe', ad.local),
-    el('div', 'detalhe', ad.data ? new Date(ad.data).toLocaleDateString('pt-BR') : ''),
-    el('div', 'selos', ad.entrega ? 'OLX Pay com entrega' : 'OLX Pay'),
+    titulo,
+    el('p', 'local', ad.local),
+    el('p', 'rodape', data),
   );
-  const moldura = el('div', 'moldura');
-  moldura.append(montarFoto(ad.foto), el('span', 'condicao', ad.condicao.replace('Usado - ', 'Usado, ') || 'Condição não informada'));
-  link.append(moldura, corpo);
-  item.append(link);
+  texto.lastChild.prepend(el('span', 'pay', ad.entrega ? 'OLX Pay com entrega' : 'OLX Pay'));
+  item.append(galeria(ad), texto);
   return item;
 }
 
-function mostrarEspera() {
-  lista.replaceChildren(...Array.from({ length: 8 }, () => el('li', 'espera')));
+// ---------- Tela de resultados ----------
+
+function mostrarAtivos(f) {
+  const etiquetas = [];
+  const etiqueta = (texto, remover) => {
+    const b = Object.assign(el('button', '', texto), { type: 'button' });
+    b.setAttribute('aria-label', `Remover filtro ${texto}`);
+    b.addEventListener('click', remover);
+    etiquetas.push(b);
+  };
+  const limparCampo = (campo) => () => { campos[campo].value = ''; form.requestSubmit(); };
+  if (f.categoria && f.termo) etiqueta(nomeDaOpcao('categoria'), limparCampo('categoria'));
+  if (f.estado) etiqueta(nomeDaOpcao('estado'), limparCampo('estado'));
+  if (f.precoMin) etiqueta(`A partir de ${reais.format(f.precoMin)}`, limparCampo('precoMin'));
+  if (f.precoMax) etiqueta(`Até ${reais.format(f.precoMax)}`, limparCampo('precoMax'));
+  if (f.condicao === 'excelente') etiqueta('Só usados excelentes', () => { campos.condicao.value = 'usado'; mostrar(); });
+  if (f.condicao === 'todos') etiqueta('Usados e novos', () => { campos.condicao.value = 'usado'; mostrar(); });
+  if (f.entrega) etiqueta('Só com entrega', () => { campos.entrega.checked = false; mostrar(); });
+  for (const palavra of palavras(f.excluir)) {
+    etiqueta(`Sem "${palavra}"`, () => {
+      campos.excluir.value = palavras(campos.excluir.value).filter((p) => p !== palavra).join(', ');
+      mostrar();
+    });
+  }
+  $('#quantos').textContent = etiquetas.length ? `(${etiquetas.length})` : '';
+  if (etiquetas.length > 1) {
+    const tudo = Object.assign(el('button', 'tudo', 'Limpar tudo'), { type: 'button' });
+    tudo.addEventListener('click', limparTudo);
+    etiquetas.push(tudo);
+  }
+  $('#ativos').replaceChildren(...etiquetas);
+}
+
+function limparTudo() {
+  const { termo, categoria } = consulta.filtros;
+  form.reset();
+  campos.termo.value = termo;
+  if (!termo) campos.categoria.value = categoria; // sem termo, a categoria é a própria busca
+  form.requestSubmit();
+}
+
+function mostrarPrecos(visiveis) {
+  const valores = visiveis.map((ad) => ad.preco).filter((p) => p !== null).sort((a, b) => a - b);
+  $('#precos').hidden = valores.length < 4;
+  if (valores.length < 4) return;
+  const [menor, meio, maior] = [valores[0], valores[valores.length >> 1], valores.at(-1)];
+  $('#precos').textContent = `Preços de ${reais.format(menor)} a ${reais.format(maior)}. O valor do meio é ${reais.format(meio)}.`;
 }
 
 function mostrar() {
   const agora = lerFiltros();
   const filtros = { ...consulta.filtros };
   for (const nome of LOCAIS) filtros[nome] = agora[nome];
+  guardar(filtros);
+  mostrarAtivos(filtros);
+  if (!consulta.pagina) return; // ainda esperando a primeira resposta
   const visiveis = filtrar([...anuncios.values()], filtros);
   lista.replaceChildren(...visiveis.map(cartao));
+  mostrarPrecos(visiveis);
   mais.hidden = consulta.fim;
-  if (!anuncios.size) avisar('O OLX não encontrou anúncios para esta busca.');
-  else if (!visiveis.length) avisar(`Nenhum dos ${anuncios.size} anúncios carregados passou nos filtros.`);
-  else avisar(`${visiveis.length} anúncios mostrados, de ${anuncios.size} carregados.`);
+  if (!anuncios.size) avisar('O OLX não encontrou anúncios. Tente um nome mais curto, como "RTX 3060".');
+  else if (!visiveis.length) avisar(`Nenhum dos ${anuncios.size} anúncios carregados passou nos filtros. Remova algum ou carregue mais.`);
+  else avisar(`${visiveis.length} anúncios, de ${anuncios.size} carregados`);
 }
+
+// ---------- Busca ----------
 
 const ERROS = {
   BLOQUEIO: 'O OLX recusou a consulta. Espere alguns minutos antes de tentar de novo.',
@@ -108,53 +185,51 @@ async function carregar(atual) {
   }
 }
 
+function guardar(filtros) {
+  localStorage.setItem(CHAVE, JSON.stringify(Object.fromEntries(GUARDADOS.map((n) => [n, filtros[n]]))));
+}
+
 form.addEventListener('submit', (evento) => {
   evento.preventDefault();
   const filtros = lerFiltros();
   filtros.termo = filtros.termo.trim();
-  if (!filtros.termo) return;
-  localStorage.setItem(CHAVE, JSON.stringify(filtros));
-  noOlx.href = montarUrl(filtros);
-  noOlx.hidden = false;
-  sugestoes.hidden = true;
-  anuncios = new Map();
-  mostrarEspera();
+  if (!filtros.termo && !filtros.categoria) {
+    campos.termo.focus();
+    return;
+  }
+  document.body.dataset.tela = 'resultado';
+  $('#titulo').textContent = filtros.termo || nomeDaOpcao('categoria');
+  $('#noOlx').href = montarUrl(filtros);
+  $('#precos').hidden = true;
   mais.hidden = true;
+  anuncios = new Map();
+  lista.replaceChildren(...Array.from({ length: 8 }, () => el('li', 'espera')));
   consulta = { filtros, pagina: 0, fim: false };
+  mostrar();
   carregar(consulta);
 });
 
-for (const nome of LOCAIS) form[nome].addEventListener('input', () => { if (anuncios.size) mostrar(); });
-for (const nome of REMOTOS) form[nome].addEventListener('change', () => { if (consulta) form.requestSubmit(); });
+document.addEventListener('input', ({ target }) => { if (consulta && LOCAIS.includes(target.name)) mostrar(); });
+document.addEventListener('change', ({ target }) => { if (consulta && REMOTOS.includes(target.name)) form.requestSubmit(); });
 mais.addEventListener('click', () => carregar(consulta));
 
-for (const botao of sugestoes.querySelectorAll('button')) {
-  botao.addEventListener('click', () => {
-    form.termo.value = botao.textContent;
+for (const atalho of document.querySelectorAll('#atalhos button')) {
+  atalho.addEventListener('click', () => {
+    campos.categoria.value = atalho.dataset.categoria;
     form.requestSubmit();
   });
 }
 
-document.querySelector('#limpar').addEventListener('click', () => {
-  const { termo } = form;
-  const texto = termo.value;
-  form.reset();
-  termo.value = texto;
-  if (consulta) form.requestSubmit();
-  else localStorage.removeItem(CHAVE);
-});
-
-// No computador os filtros ficam sempre abertos; no celular começam fechados.
+// No computador os filtros ficam sempre abertos; em tela estreita começam fechados.
 const telaLarga = matchMedia('(min-width: 861px)');
 const ajustarPainel = () => { painel.open = telaLarga.matches; };
 telaLarga.addEventListener('change', ajustarPainel);
 ajustarPainel();
 
 try {
-  for (const [nome, valor] of Object.entries(JSON.parse(localStorage.getItem(CHAVE)) ?? {})) {
-    if (form.elements[nome] && typeof valor === 'string') form.elements[nome].value = valor;
-  }
+  const salvos = JSON.parse(localStorage.getItem(CHAVE)) ?? {};
+  for (const nome of GUARDADOS) if (typeof salvos[nome] === 'string') campos[nome].value = salvos[nome];
 } catch {
   localStorage.removeItem(CHAVE);
 }
-form.termo.focus();
+campos.termo.focus();

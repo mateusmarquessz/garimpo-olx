@@ -69,6 +69,12 @@ function linkSeguro(link, dominio) {
   }
 }
 
+// Usa a versão menor da foto, a mesma que o OLX mostra na lista dele.
+function miniatura(imagem) {
+  const link = linkSeguro(imagem.originalWebp ?? imagem.original, 'olx.com.br');
+  return link && link.replace('/images/', '/thumbs700x500/');
+}
+
 function simplificar(ad) {
   const condicao = ad.properties?.find((p) => /condition/i.test(p.name) || p.label === 'Condição')?.value;
   const local = ad.locationDetails;
@@ -81,7 +87,7 @@ function simplificar(ad) {
     categoria: ad.categoryName ?? '',
     local: local?.municipality ? `${local.municipality} - ${local.uf}` : (ad.location ?? ''),
     data: ad.date ? ad.date * 1000 : null,
-    foto: linkSeguro(ad.images?.[0]?.originalWebp ?? ad.images?.[0]?.original, 'olx.com.br'),
+    fotos: (ad.images ?? []).map(miniatura).filter(Boolean),
     url: linkSeguro(ad.url, 'olx.com.br'),
     olxPay: ad.olxPay?.enabled === true,
     entrega: ad.olxDelivery?.enabled === true,

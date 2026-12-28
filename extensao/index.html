@@ -3,93 +3,107 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Busca de hardware usado no OLX, só anúncios que aceitam OLX Pay.">
 <title>Garimpo de Hardware</title>
 <link rel="stylesheet" href="estilo.css">
 <script type="module" src="app.js"></script>
 </head>
-<body>
+<body data-tela="inicio">
 <header>
-  <div class="largura">
-    <h1><a href="index.html">Garimpo de Hardware</a></h1>
-    <p>Peças usadas do OLX, só de quem aceita OLX Pay.</p>
-    <form id="busca" role="search">
-      <input name="termo" type="search" aria-label="O que você procura?" placeholder="Que peça você procura?" autocomplete="off" required>
-      <button type="submit">Buscar</button>
-    </form>
-  </div>
+  <a class="marca" href="index.html">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 2.5V6m5-3.5V6m-5 12v3.5m5-3.5v3.5M2.5 9.5H6m-3.5 5H6m12-5h3.5m-3.5 5h3.5"/></svg>
+    Garimpo
+  </a>
+  <h1>Que peça você está procurando?</h1>
+  <form id="busca" role="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+    <input name="termo" type="search" aria-label="Peça" placeholder="Ex.: RTX 3060 12GB" autocomplete="off">
+    <button type="submit">Buscar</button>
+  </form>
+  <p class="apoio">Usados do OLX, só de quem aceita OLX Pay.</p>
 </header>
-<div class="largura corpo-pagina">
+
+<section id="inicio">
+  <h2>Ver por categoria</h2>
+  <div id="atalhos">
+    <button type="button" data-categoria="placas-de-video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16M3 7h18v9H3m4 0v3h7v-3"/><circle cx="9.5" cy="11.5" r="2.3"/><circle cx="16.5" cy="11.5" r="2.3"/></svg>Placas de vídeo</button>
+    <button type="button" data-categoria="processadores"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>Processadores</button>
+    <button type="button" data-categoria="memoria-ram"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h20v10h-9l-1-1.5-1 1.5H2zM6 10v3m4-3v3m4-3v3m4-3v3"/></svg>Memória RAM</button>
+    <button type="button" data-categoria="armazenamento"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="10" r="4"/><path d="M8 17.5h3"/></svg>Armazenamento</button>
+    <button type="button" data-categoria="monitores"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M12 16.5V20m-4 0h8"/></svg>Monitores</button>
+    <button type="button" data-categoria="notebooks"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="5" width="15" height="10.5" rx="1.5"/><path d="M2 19h20"/></svg>Notebooks</button>
+  </div>
+</section>
+
+<div id="resultado">
   <aside>
     <details id="filtros" open>
-      <summary>Filtros e ordem</summary>
+      <summary>Filtros <span id="quantos"></span></summary>
       <div class="campos">
-          <label>Categoria
-            <select form="busca" name="categoria">
-              <option value="">Toda a informática</option>
-              <option value="placas-de-video">Placas de vídeo</option>
-              <option value="processadores">Processadores</option>
-              <option value="memoria-ram">Memória RAM</option>
-              <option value="armazenamento">Armazenamento</option>
-              <option value="pecas-de-hardware">Peças de hardware</option>
-              <option value="computadores-e-desktops">Computadores</option>
-              <option value="notebooks">Notebooks</option>
-              <option value="monitores">Monitores</option>
-              <option value="perifericos-e-acessorios-de-computador">Periféricos</option>
-              <option value="conectividade-e-dispositivos-de-rede">Rede</option>
-            </select>
-          </label>
-          <label>Estado <select form="busca" name="estado"><option value="">Brasil todo</option></select></label>
-          <label>Preço mínimo <input form="busca" name="precoMin" type="number" min="0" placeholder="R$"></label>
-          <label>Preço máximo <input form="busca" name="precoMax" type="number" min="0" placeholder="R$"></label>
-          <label>Condição
-            <select form="busca" name="condicao">
-              <option value="usado">Só usados</option>
-              <option value="excelente">Usado - Excelente</option>
-              <option value="todos">Usados e novos</option>
-            </select>
-          </label>
-          <label>Ordenar por
-            <select form="busca" name="ordem">
-              <option value="relevancia">Relevância</option>
-              <option value="menor">Menor preço</option>
-              <option value="maior">Maior preço</option>
-              <option value="recentes">Mais recentes</option>
-            </select>
-          </label>
-          <label>Esconder títulos com
-            <input form="busca" name="excluir" placeholder="Ex.: pc, notebook, caixa">
-          </label>
-          <label>Entrega
-            <select form="busca" name="entrega">
-              <option value="">Tanto faz</option>
-              <option value="sim">Só com entrega</option>
-            </select>
-          </label>
-        <button id="limpar" type="button" class="discreto">Limpar filtros</button>
+        <label>Categoria
+          <select form="busca" name="categoria">
+            <option value="">Toda a informática</option>
+            <option value="placas-de-video">Placas de vídeo</option>
+            <option value="processadores">Processadores</option>
+            <option value="memoria-ram">Memória RAM</option>
+            <option value="armazenamento">Armazenamento</option>
+            <option value="pecas-de-hardware">Peças de hardware</option>
+            <option value="computadores-e-desktops">Computadores</option>
+            <option value="notebooks">Notebooks</option>
+            <option value="monitores">Monitores</option>
+            <option value="perifericos-e-acessorios-de-computador">Periféricos</option>
+            <option value="conectividade-e-dispositivos-de-rede">Rede</option>
+          </select>
+        </label>
+        <label>Estado
+          <select form="busca" name="estado"><option value="">Brasil todo</option></select>
+        </label>
+        <fieldset>
+          <legend>Preço</legend>
+          <div class="faixa">
+            <input form="busca" name="precoMin" type="number" min="0" inputmode="numeric" aria-label="Preço mínimo" placeholder="Mínimo">
+            <input form="busca" name="precoMax" type="number" min="0" inputmode="numeric" aria-label="Preço máximo" placeholder="Máximo">
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Condição</legend>
+          <label class="opcao"><input form="busca" type="radio" name="condicao" value="usado" checked> Só usados</label>
+          <label class="opcao"><input form="busca" type="radio" name="condicao" value="excelente"> Só usados excelentes</label>
+          <label class="opcao"><input form="busca" type="radio" name="condicao" value="todos"> Usados e novos</label>
+        </fieldset>
+        <fieldset>
+          <legend>Entrega</legend>
+          <label class="opcao"><input form="busca" type="checkbox" name="entrega" value="sim"> Só com entrega</label>
+        </fieldset>
+        <label>Esconder títulos com
+          <input form="busca" name="excluir" placeholder="pc, notebook, caixa" autocomplete="off">
+        </label>
       </div>
     </details>
   </aside>
   <main>
-    <section id="sugestoes">
-      <h2>Comece por uma destas</h2>
+    <div class="cabeca">
       <div>
-        <button type="button">RTX 3060</button>
-        <button type="button">RX 6600</button>
-        <button type="button">Ryzen 5 5600</button>
-        <button type="button">SSD NVMe 1TB</button>
-        <button type="button">DDR4 16GB</button>
-        <button type="button">Fonte 650W</button>
+        <h2 id="titulo"></h2>
+        <p id="status" role="status"></p>
       </div>
-    </section>
-    <div class="barra">
-      <p id="status" role="status"></p>
-      <a id="noOlx" target="_blank" rel="noopener" hidden>Ver esta busca no OLX</a>
+      <label class="ordem">Ordenar por
+        <select form="busca" name="ordem">
+          <option value="relevancia">Relevância</option>
+          <option value="menor">Menor preço</option>
+          <option value="maior">Maior preço</option>
+          <option value="recentes">Mais recentes</option>
+        </select>
+      </label>
     </div>
+    <div id="ativos" aria-label="Filtros ativos"></div>
+    <p id="precos" hidden></p>
     <ul id="lista"></ul>
-    <button id="mais" type="button" hidden>Carregar mais anúncios</button>
+    <div class="fim">
+      <button id="mais" type="button" hidden>Carregar mais anúncios</button>
+      <a id="noOlx" target="_blank" rel="noopener">Ver esta busca no OLX</a>
+    </div>
   </main>
 </div>
-<footer class="largura">Projeto pessoal, sem vínculo com o OLX. Pague sempre dentro do OLX.</footer>
+<footer>Projeto pessoal, sem vínculo com o OLX. Pague sempre dentro do OLX.</footer>
 </body>
 </html>

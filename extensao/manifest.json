@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Garimpo de Hardware",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Busca hardware usado no OLX, só anúncios que aceitam OLX Pay. Projeto pessoal, sem vínculo com o OLX.",
   "action": { "default_title": "Abrir o Garimpo de Hardware" },
   "background": { "service_worker": "fundo.js" },
