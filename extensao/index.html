@@ -64,15 +64,43 @@
             <input form="busca" name="precoMax" type="number" min="0" inputmode="numeric" aria-label="Preço máximo" placeholder="Máximo">
           </div>
         </fieldset>
+        <label>Condição
+          <select form="busca" name="condicao">
+            <option value="usado">Só usados</option>
+            <option value="excelente">Usado, excelente</option>
+            <option value="bom">Usado, bom</option>
+            <option value="novo">Só novos</option>
+            <option value="todos">Usados e novos</option>
+          </select>
+        </label>
+        <div id="ficha"></div>
         <fieldset>
-          <legend>Condição</legend>
-          <label class="opcao"><input form="busca" type="radio" name="condicao" value="usado" checked> Só usados</label>
-          <label class="opcao"><input form="busca" type="radio" name="condicao" value="excelente"> Só usados excelentes</label>
-          <label class="opcao"><input form="busca" type="radio" name="condicao" value="todos"> Usados e novos</label>
+          <legend>Benefícios do OLX Pay</legend>
+          <label class="opcao"><input form="busca" type="radio" name="beneficio" value="1" checked> Qualquer um</label>
+          <label class="opcao"><input form="busca" type="radio" name="beneficio" value="2"> Com entrega</label>
+          <label class="opcao"><input form="busca" type="radio" name="beneficio" value="3"> Frete grátis</label>
+          <label class="opcao"><input form="busca" type="radio" name="beneficio" value="4"> Até 10x sem juros</label>
         </fieldset>
         <fieldset>
-          <legend>Entrega</legend>
-          <label class="opcao"><input form="busca" type="checkbox" name="entrega" value="sim"> Só com entrega</label>
+          <legend>Anunciante</legend>
+          <label class="opcao"><input form="busca" type="checkbox" name="avaliado" value="1"> Mais de 4 estrelas</label>
+          <select form="busca" name="vendedor" aria-label="Tipo de anunciante">
+            <option value="">Particular e loja</option>
+            <option value="particular">Só particular</option>
+            <option value="loja">Só loja</option>
+          </select>
+        </fieldset>
+        <label>Anunciado
+          <select form="busca" name="periodo">
+            <option value="">Em qualquer data</option>
+            <option value="1">Nas últimas 24 horas</option>
+            <option value="7">Nos últimos 7 dias</option>
+            <option value="30">Nos últimos 30 dias</option>
+          </select>
+        </label>
+        <fieldset>
+          <legend>Oferta</legend>
+          <label class="opcao"><input form="busca" type="checkbox" name="baixou" value="sim"> Baixou de preço</label>
         </fieldset>
         <label>Esconder títulos com
           <input form="busca" name="excluir" placeholder="pc, notebook, caixa" autocomplete="off">

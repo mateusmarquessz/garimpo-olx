@@ -7,7 +7,7 @@ const PARAMS_ORDEM = {
   maior: { sp: '2' },
 };
 
-export function montarUrl({ termo, categoria, estado, precoMin, precoMax, beneficio, ordem, pagina }) {
+export function montarUrl({ termo, categoria, estado, precoMin, precoMax, beneficio, avaliado, ordem, pagina }) {
   const caminho = ['informatica', categoria, estado && `estado-${estado}`].filter(Boolean).join('/');
   const url = new URL(`https://www.olx.com.br/${caminho}`);
   const params = {
@@ -15,6 +15,7 @@ export function montarUrl({ termo, categoria, estado, precoMin, precoMax, benefi
     opst: beneficio || '1', // 1 = "Pague online", o filtro de OLX Pay do próprio OLX
     ps: precoMin,
     pe: precoMax,
+    gsr: avaliado, // anunciantes com mais de 4 estrelas
     ...PARAMS_ORDEM[ordem],
     o: pagina > 1 ? pagina : '',
   };
@@ -75,6 +76,29 @@ function miniatura(imagem) {
   return link && link.replace('/images/', '/thumbs700x500/');
 }
 
+// O OLX usa nomes diferentes para a mesma coisa em cada categoria.
+const NOMES_DA_FICHA = {
+  info_graphic_card_manufacturer: 'Chip de vídeo',
+  info_computer_graphic_card_brand: 'Chip de vídeo',
+  info_notebooks_graphic_card_brand: 'Chip de vídeo',
+  info_graphic_card_vram: 'Memória de vídeo',
+};
+const FORA_DA_FICHA = /^(category|donate)$|condition/;
+
+// Junta as características que o vendedor preencheu: { "Memória RAM": ["16 GB"], ... }
+function montarFicha(ad) {
+  const ficha = {};
+  if (ad.categoryName) ficha['Tipo de anúncio'] = [ad.categoryName];
+  for (const { name, label, value } of ad.properties ?? []) {
+    if (!name || !label || !value || FORA_DA_FICHA.test(name)) continue;
+    const grupo = NOMES_DA_FICHA[name] ?? label;
+    const valores = name.endsWith('_features') ? String(value).split(',').map((v) => v.trim()) : [String(value)];
+    ficha[grupo] = [...new Set([...(ficha[grupo] ?? []), ...valores])];
+  }
+  if (ad.locationDetails?.ddd) ficha['Região (DDD)'] = [`${ad.locationDetails.ddd} ${ad.locationDetails.uf}`];
+  return ficha;
+}
+
 function simplificar(ad) {
   const condicao = ad.properties?.find((p) => /condition/i.test(p.name) || p.label === 'Condição')?.value;
   const local = ad.locationDetails;
@@ -89,6 +113,8 @@ function simplificar(ad) {
     data: ad.date ? ad.date * 1000 : null,
     fotos: (ad.images ?? []).map(miniatura).filter(Boolean),
     url: linkSeguro(ad.url, 'olx.com.br'),
+    ficha: montarFicha(ad),
+    profissional: ad.professionalAd === true,
     olxPay: ad.olxPay?.enabled === true,
     entrega: ad.olxDelivery?.enabled === true,
     selos: (ad.olxPay?.transactionalBadges ?? []).map((s) => s.text).filter(Boolean),
